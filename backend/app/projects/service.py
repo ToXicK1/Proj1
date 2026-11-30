@@ -35,6 +35,7 @@ def create_project(
     owner_user_id: uuid.UUID | None = None,
     managed: bool = False,
     delivery_scope: str | None = None,
+    standards_required: bool = False,
 ) -> Project:
     # Users who are not members of the organization get not_found, not forbidden.
     membership = membership_for(db, user.id, organization_id)
@@ -79,6 +80,7 @@ def create_project(
         status="active",
         created_by=user.id,
         delivery_scope=delivery_scope,
+        standards_required=standards_required,
     )
     db.add(project)
     db.flush()  # project row first so the membership's foreign key is satisfied

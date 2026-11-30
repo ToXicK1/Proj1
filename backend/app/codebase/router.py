@@ -46,9 +46,10 @@ def tree(project_id: uuid.UUID, caller: CurrentCaller, db: DbSession, branch: st
 def graph(project_id: uuid.UUID, caller: CurrentCaller, db: DbSession, branch: str = Branch,
           focus: str | None = Query(default=None, max_length=500), depth: int = Query(default=1, ge=1, le=6),
           transitive: bool = False, types: Annotated[list[FileType] | None, Query()] = None,
-          relations: Annotated[list[Relation] | None, Query()] = None, external: bool = False) -> dict:
+          relations: Annotated[list[Relation] | None, Query()] = None, external: bool = False,
+          isolated: bool = False) -> dict:
     return service.graph(db, caller.user, project_id, branch, focus=focus, depth=depth, transitive=transitive,
-                         types=list(types or []), relations=list(relations or []), external=external)
+                         types=list(types or []), relations=list(relations or []), external=external, isolated=isolated)
 
 
 @router.get("/file")

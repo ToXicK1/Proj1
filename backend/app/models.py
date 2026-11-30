@@ -34,10 +34,12 @@ from app.providers.models import (  # noqa: F401
     TokenUsage,
     ToolExecution,
 )
+from app.qa.models import Defect, DefectEvent, TestEvidence, TestResult, TestRun  # noqa: F401
 from app.repos.models import ChangeSet, Repository  # noqa: F401
 from app.rules.models import ChangeProposal, ProjectTeam, Rule, RuleVersion, Team  # noqa: F401
 from app.sensors.models import RiskAcceptance, SensorEvidence, SensorExecution  # noqa: F401
 from app.skills.models import Skill, SkillVersion  # noqa: F401
+from app.standards.models import ProjectStandard  # noqa: F401
 from app.storage.models import StoredObject  # noqa: F401
 from app.studio.models import WorkflowDraft  # noqa: F401
 from app.terminal.models import TerminalSession  # noqa: F401

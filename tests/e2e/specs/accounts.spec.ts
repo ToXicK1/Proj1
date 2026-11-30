@@ -70,7 +70,24 @@ test("the administrator creates the people and the project; everyone chooses the
   await admin.getByLabel("Project name").fill("Clinic booking");
   await admin.getByLabel("Client (project owner)").selectOption({ label: `Olu Client · olu-${tag}@example.com` });
   await admin.getByLabel("Kind of work").selectOption("ba-department");  // decided when the project is created
+  // The project's standards: one document per area this kind of work uses, required before it can be created.
+  await expect(admin.getByRole("button", { name: "Create project" })).toBeDisabled();
+  await admin.getByLabel("Standard for Project management").setInputFiles({ name: "Delivery governance.md",
+    mimeType: "text/markdown", buffer: Buffer.from("# Governance\n1. Every client meeting has minutes within one day.\n") });
+  await admin.getByLabel("Standard for Requirements").setInputFiles({ name: "Requirements standard.md",
+    mimeType: "text/markdown", buffer: Buffer.from("# Requirements\n1. Every user story has Given/When/Then acceptance criteria.\n") });
   await admin.getByRole("button", { name: "Create project" }).click();
+
+  // The worker reads them and the AI drafts rules; the administrator reviews and approves each area.
+  await expect(admin.getByRole("heading", { name: "Project standards" })).toBeVisible({ timeout: 30_000 });
+  for (const area of ["Project management", "Requirements"]) {
+    const panel = admin.getByRole("region", { name: `Standard: ${area}` });
+    await expect(panel).toContainText("Waiting for your review", { timeout: 60_000 });
+    await panel.getByRole("button", { name: /^Approve \d+ rule\(s\)$/ }).click();
+    await expect(panel).toContainText("Approved rules", { timeout: 30_000 });
+  }
+  await expect(admin.getByText("All the standards this project needs are approved")).toBeVisible();
+  await admin.getByRole("link", { name: "← Project overview" }).click();
   await expect(admin.getByRole("heading", { name: "Clinic booking" })).toBeVisible({ timeout: 30_000 });
 
   const projectUrl = admin.url().replace(/[?#].*$/, "");

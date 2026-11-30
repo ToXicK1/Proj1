@@ -17,6 +17,8 @@ dependencies = [
   "pyyaml>=6,<7",
   "docker==7.1.0",
   "websockets>=14,<18",  # the terminal relay (API) and the executor's internal terminal server
+  "pypdf==7.1.0",  # project standards: text of uploaded PDF documents (BSD-3)
+  "python-docx==1.2.0",  # project standards: text of uploaded Word documents (MIT; brings lxml, BSD-3)
 ]
 
 [dependency-groups]

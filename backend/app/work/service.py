@@ -152,6 +152,8 @@ def create(db: Session, user: User, project_id: uuid.UUID, department: str, *, k
         raise AppError(422, "assemble_brief", "The platform assembles the brief from the validated intake")
     if kind == "kickoff" and not kickoff:
         raise AppError(422, "use_kickoff", "Record the kickoff from the Kickoff module, once its checklist passes")
+    if kind == "defect":
+        raise AppError(422, "use_defect_board", "Report defects on the defect board, so each one has its state")
     if kind == "project_intake":
         if db.execute(select(WorkItem.id).where(WorkItem.project_id == project.id, WorkItem.kind == kind,
                                                 WorkItem.status != "archived")).first():

@@ -56,6 +56,11 @@ DEFINITIONS: dict[str, ToolDefinition] = {d.key: d for d in (
                    input_schema={"type": "object", "properties": {"stage": {"type": "string"},
                                                                   "field": {"type": "string"}},
                                  "required": ["stage"], "additionalProperties": False}),
+    ToolDefinition("read_standard", 1, "Read project standard", "Read the project's approved standards document "
+                   "for the step's role, or the general one.", "READ", ("*",), ("read",), "in_process",
+                   input_schema={"type": "object", "properties": {"area": {"type": "string"},
+                                                                  "offset": {"type": "integer"}},
+                                 "required": ["area"], "additionalProperties": False}),
     ToolDefinition("search_approved_work", 1, "Search approved work", "Search the approved earlier deliverables.",
                    "READ", ("*",), ("search",), "in_process",
                    input_schema={"type": "object", "properties": {"query": {"type": "string"}},

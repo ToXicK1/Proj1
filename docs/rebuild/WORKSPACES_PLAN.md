@@ -232,3 +232,17 @@ The Figma and GitHub connections are built in the Designer (7.2) and Developer (
 | 7.2e | Live run of the Architect and Designer departments on the real model |
 
 The Designer's last two listed steps ("User Design Review", "Design Approval") become one owner-input step, as for the BA: the owner gives input, then the professional gives the final approval. The owner never approves (RD-2).
+
+## 12. Phase 3: QA & Security Workbench in slices (2026-11-30)
+
+Tools (verified 2026-11-30; each pinned to a release more than two weeks old when installed): Playwright 1.65 (Apache-2.0), pytest 9.2 (MIT), Newman 6.2 (Apache-2.0), Locust 2.47 (MIT), Trivy 0.76 (Apache-2.0), OWASP ZAP 2.17 (Apache-2.0).
+
+| Slice | Content | Exit check |
+|---|---|---|
+| 3a | QA records: test cases linked to requirements and stories, suites and campaigns, manual runs (actual result per step, evidence in storage, bound to a commit SHA); the defect board (New → Triaged → Assigned → In Progress → Fixed → Ready for Retest → Retesting → Closed/Reopened), with today's defect tickets migrated; the QA workspace modules become real | Tests for the records, the board's transitions and who may make them, and the migration |
+| 3b | Automated runs: a pinned test-runner image (pytest, Playwright with Chromium, Newman) through the executor's fixed templates; the **test preview container**: the project's app from an approved commit, on an internal network with no internet, reachable only by the runner, stopped after the run; actual results only, Playwright traces and screenshots as evidence | A real browser test runs against a real preview and its result is recorded |
+| 3c | Security: Trivy (dependencies and secrets) on the repository at a commit, offline, with the database refreshed by an **administrator-started job** that alone may download it and is recorded; ZAP baseline (passive) against the preview; an active scan only with a QA approver's authorization for that run; findings with triage, severity and links to defects | Real findings from a project with a known vulnerable dependency |
+| 3d | Locust: short runs with fixed limits, preview only; UAT as an owner input step; reports computed from recorded runs; sign-off separating test results, the QA AI's recommendation and the human approval, bound to the SHA; the QA AI assistant proposes and never approves | A sign-off refused while a blocking defect is open |
+| 3e | End to end in the browser: a defect goes to the developer, a fix comes back, the retest passes, QA signs off; docs | The browser test passes on the test stack |
+
+Decisions (yours, 2026-11-30): the application under test is the test preview container; the Trivy database is updated by an administrator-started job; existing defect tickets move to the board.

@@ -17,7 +17,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
 
-SCOPES = ("organization", "team", "project", "profile", "stage", "agent")
+# project_profile: one project's rules for one role (its standards); scope_key "<project id>:<profile>".
+SCOPES = ("organization", "team", "project", "profile", "project_profile", "stage", "agent")
 KINDS = ("mandatory", "prohibited", "coding_standard", "security_policy", "documentation",
          "architecture_constraint", "testing", "industry", "convention")
 

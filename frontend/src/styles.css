@@ -2588,3 +2588,43 @@ button.link { background: none; border: 0; padding: 0; color: var(--action); cur
 /* The way back to a page's main page (a role's overview, the Workspace, the project). */
 .back-link { display: inline-block; margin-bottom: 6px; font-size: 0.85rem; font-weight: 600; color: var(--green-500); text-decoration: none; }
 .back-link:hover, .back-link:focus-visible { text-decoration: underline; }
+
+.cb-main:fullscreen { background: var(--surface-raised); }
+.cb-main:fullscreen .cb-body { height: 100%; }
+.cb-folder .cb-mini { justify-self: start; font-weight: 400; }
+.cb-toolbar label:has(input:disabled), .cb-toolbar label:has(select:disabled) { opacity: .55; }
+
+/* Project standards: uploads at creation, the review of drafted rules, the approved rules. */
+.standards-upload { display: grid; gap: 8px; }
+.standards-file { display: grid; gap: 4px; font-size: 0.9rem; }
+.standards-file input[type="file"] { font-size: 0.85rem; }
+.standards-rules { display: grid; gap: 10px; padding-left: 20px; margin: 0; }
+.standards-rule { display: grid; gap: 4px; }
+.standards-approved { display: grid; gap: 6px; padding-left: 20px; margin: 4px 0 0; font-size: 0.9rem; }
+.standards-text { white-space: pre-wrap; max-height: 360px; overflow: auto; background: var(--surface-raised); border: 1px solid var(--border);
+  border-radius: 6px; padding: 10px; font-size: 12.5px; }
+
+/* QA & Security: test execution and the defect board (Phase 3a) */
+.row-between { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.qa-layout { display: grid; grid-template-columns: minmax(200px, 280px) 1fr; gap: 20px; align-items: start; }
+.qa-result { border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; display: grid; gap: 8px; background: var(--surface-raised); }
+.qa-result h4, .qa-column h4 { margin: 0; }
+.qa-steps { display: grid; gap: 8px; padding-left: 20px; margin: 0; }
+.qa-steps p { margin: 0; }
+.qa-step-entry { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: center; }
+.qa-result .qa-step-entry { grid-template-columns: 1fr 140px; margin-top: 4px; }
+.qa-board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(160px, 1fr); gap: 10px; overflow-x: auto; padding-bottom: 6px; }
+.qa-column { background: var(--surface-sunken); border-radius: 8px; padding: 8px; display: grid; gap: 6px; align-content: start; min-height: 120px; }
+.qa-card { display: grid; gap: 2px; text-align: left; background: var(--surface-raised); border: 1px solid var(--border); border-radius: 6px; padding: 8px; color: inherit; font: inherit; cursor: pointer; }
+.qa-card.active { outline: 2px solid var(--accent, #4f6bed); }
+.qa-defect { border-top: 1px solid var(--border); padding-top: 12px; }
+.qa-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; }
+.qa-facts dt { font-weight: 600; }
+.qa-facts dd { margin: 0; }
+.qa-facts .pre { white-space: pre-wrap; }
+.qa-move { border-left: 3px solid var(--border); padding-left: 10px; }
+label.check { display: flex; gap: 8px; align-items: center; font-weight: normal; }
+@media (max-width: 760px) {
+  .qa-layout { grid-template-columns: 1fr; }
+  .qa-step-entry, .qa-result .qa-step-entry { grid-template-columns: 1fr; }
+}

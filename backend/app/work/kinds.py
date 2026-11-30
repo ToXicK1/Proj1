@@ -12,7 +12,7 @@ TEXT_MAX = 20_000
 @dataclass(frozen=True)
 class Field:
     name: str
-    type: str  # text, enum, list (of strings), int, json
+    type: str  # text, enum, list (of strings), int, json, steps (test steps)
     required: bool = False
     choices: tuple[str, ...] = ()
 
@@ -32,6 +32,8 @@ PM = "project_manager"
 BA = "business_analyst"
 SA = "solution_architect"
 UX = "ui_ux_designer"
+QA = "qa_security"
+TEST_TYPES = ("functional", "api", "integration", "regression", "security", "performance", "usability", "uat")
 
 KINDS: dict[str, Kind] = {k.key: k for k in (
     # Project Manager (P2): client meetings held in person, and the structured intake the PM validates (RD-21) ---
@@ -230,6 +232,34 @@ KINDS: dict[str, Kind] = {k.key: k for k in (
         Field("severity", "enum", required=True, choices=("blocking", "major", "minor")),
         Field("affects", "text"), Field("recommendation", "text"),
     )),
+    # QA & Security (Phase 3a): test cases and suites; a defect's board state lives in app/qa ------------------
+    Kind("test_case", QA, "TC", "Test case", (
+        Field("objective", "text", required=True),
+        Field("preconditions", "text"),
+        Field("steps", "steps", required=True),  # [{"action": ..., "expected": ...}], in order
+        Field("expected_result", "text"),
+        Field("priority", "enum", choices=LEVEL),
+        Field("test_type", "enum", required=True, choices=TEST_TYPES),
+        Field("automation", "enum", choices=("manual", "automated")),
+        Field("automated_ref", "text"),  # the automated test that covers it, e.g. tests/test_booking.py::test_book
+        Field("tags", "list"),
+    )),
+    Kind("test_suite", QA, "TS", "Test suite or campaign", (
+        Field("suite_type", "enum", required=True, choices=("suite", "campaign")),
+        Field("purpose", "text"),
+        Field("cases", "list", required=True),  # test case keys, e.g. TC-001, in run order
+        Field("target", "text"),  # for a campaign: the release or build it covers
+        Field("entry_criteria", "list"), Field("exit_criteria", "list"),
+    )),
+    Kind("defect", QA, "DEF", "Defect", (
+        Field("actual", "text", required=True),  # what happens
+        Field("expected", "text"),
+        Field("steps_to_reproduce", "text"),
+        Field("severity", "enum", required=True, choices=("critical", "high", "medium", "low")),
+        Field("priority", "enum", choices=LEVEL),
+        Field("environment", "text"), Field("component", "text"),
+        Field("found_in_sha", "text"), Field("reported_by", "text"),
+    )),
     Kind("process_flow", BA, "PF", "Process flow", (
         Field("flow_type", "enum", required=True, choices=("as_is", "to_be", "user_workflow", "decision")),
         Field("diagram", "json", required=True),  # {"nodes": [...], "edges": [...]} as the editor saves it
@@ -241,6 +271,13 @@ class InvalidBody(ValueError):
     def __init__(self, problems: list[str]) -> None:
         super().__init__("; ".join(problems))
         self.problems = problems
+
+
+def _steps_ok(value: Any) -> bool:
+    return isinstance(value, list) and 0 < len(value) <= 100 and all(
+        isinstance(v, dict) and set(v) <= {"action", "expected"} and isinstance(v.get("action"), str)
+        and v["action"].strip() and len(v["action"]) <= 2000 and isinstance(v.get("expected", ""), str)
+        and len(v.get("expected", "")) <= 2000 for v in value)
 
 
 def validate(kind: Kind, body: dict[str, Any]) -> dict[str, Any]:
@@ -265,6 +302,8 @@ def validate(kind: Kind, body: dict[str, Any]) -> dict[str, Any]:
             problems.append(f"'{f.name}' must be a list of up to 100 texts")
         elif f.type == "int" and not (isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 10_000):
             problems.append(f"'{f.name}' must be a whole number")
+        elif f.type == "steps" and not _steps_ok(value):
+            problems.append(f"'{f.name}' must be a list of up to 100 steps, each with an action and what to expect")
         elif f.type == "json" and len(str(value)) > 500_000:
             problems.append(f"'{f.name}' is too large")
         out[f.name] = value
@@ -286,6 +325,8 @@ def example(kind: Kind) -> dict[str, Any]:
             out[f.name] = 1
         elif f.type == "text":
             out[f.name] = f"<{f.name.replace('_', ' ')}>"
+        elif f.type == "steps":
+            out[f.name] = [{"action": "<what the tester does>", "expected": "<what should happen>"}]
         elif f.type == "json" and f.name in JSON_EXAMPLES:
             out[f.name] = JSON_EXAMPLES[f.name]
     return out

@@ -83,6 +83,9 @@ def hold(db: Session, user: User, project_id: uuid.UUID, *, held_at: str, attend
     """The PM records the kickoff; only when the checklist passes, and once per project."""
     project, _ = work._scope(db, user, project_id)
     work._require_editor(db, user, project, PM)
+    from app.standards.service import require_ready
+
+    require_ready(db, project)  # no AI work before the project's standards are approved
     db.execute(select(Project.id).where(Project.id == project.id).with_for_update())
     if held(db, project.id) is not None:
         raise AppError(409, "kickoff_held", "The kickoff is already recorded; edit that record instead")

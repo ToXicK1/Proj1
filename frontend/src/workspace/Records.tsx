@@ -176,6 +176,9 @@ function FieldInput({ field, value, onChange }: { field: KindFieldDto; value: un
     return <label>{label}<input type="number" min="0" value={(value as number) ?? ""}
       onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))} /></label>;
   }
+  if (field.type === "steps") {
+    return <fieldset><legend>{label}</legend><TestStepsEditor value={value} onChange={onChange} /></fieldset>;
+  }
   if (field.type === "json" && field.name === "sections") {
     return <fieldset><legend>{label}</legend><SectionsEditor value={value} onChange={onChange} /></fieldset>;
   }
@@ -192,6 +195,28 @@ function FieldInput({ field, value, onChange }: { field: KindFieldDto; value: un
     return <JsonField label={label} value={value} onChange={onChange} />;
   }
   return <label>{label}<textarea rows={3} value={(value as string) ?? ""} onChange={(e) => onChange(e.target.value)} /></label>;
+}
+
+/** A test case's steps, in order: what the tester does and what should happen. */
+function TestStepsEditor({ value, onChange }: { value: unknown; onChange: (v: unknown) => void }) {
+  const steps = Array.isArray(value) ? (value as { action: string; expected?: string }[]) : [];
+  const set = (next: { action: string; expected?: string }[]) => onChange(next.length ? next : undefined);
+  return (
+    <div className="stack-sm">
+      <ol className="qa-steps">
+        {steps.map((s, i) => (
+          <li key={i} className="qa-step-entry">
+            <input aria-label={`Step ${i + 1} action`} placeholder="What the tester does" value={s.action} maxLength={2000}
+              onChange={(e) => set(steps.map((x, n) => (n === i ? { ...x, action: e.target.value } : x)))} />
+            <input aria-label={`Step ${i + 1} expected`} placeholder="What should happen" value={s.expected ?? ""} maxLength={2000}
+              onChange={(e) => set(steps.map((x, n) => (n === i ? { ...x, expected: e.target.value } : x)))} />
+            <button type="button" className="secondary small" onClick={() => set(steps.filter((_, n) => n !== i))}>Remove</button>
+          </li>
+        ))}
+      </ol>
+      <span className="actions"><button type="button" className="secondary small" onClick={() => set([...steps, { action: "", expected: "" }])}>Add a step</button></span>
+    </div>
+  );
 }
 
 function JsonField({ label, value, onChange }: { label: string; value: unknown; onChange: (v: unknown) => void }) {

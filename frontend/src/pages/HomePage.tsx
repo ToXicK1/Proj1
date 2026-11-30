@@ -4,6 +4,7 @@ import { EmptyState, PageHeader, Panel, Skeleton, StatusPill } from "../componen
 import { useSession } from "../session";
 import { ApiError, JOIN_ROLES, api, type AccessDto, type MyDayDto, type MyReviewDto, type OrgDto, type ProjectDto } from "../api";
 import { HomeToday, todayCount } from "./HomeToday";
+import { ACCEPT, AREAS, AREA_LABELS, type StandardArea, missingAreas, standardsApi } from "../workspace/standardsApi";
 
 // Categories are starting points, not restrictions (USER_PORTAL.md section 4).
 export const PROJECT_TYPES = [
@@ -22,7 +23,10 @@ export const PROJECT_TYPES = [
 export function HomePage() {
   const [clients, setClients] = useState<{ user_id: string; display_name: string; email: string }[]>([]);
   const [ownerId, setOwnerId] = useState("");
-  const [kinds, setKinds] = useState<{ key: string; label: string }[]>([]);
+  const [kinds, setKinds] = useState<{ key: string; label: string; areas: string[] }[]>([]);
+  const [requireStandards, setRequireStandards] = useState(false);
+  const [files, setFiles] = useState<Partial<Record<StandardArea, File | null>>>({});
+  const [moreAreas, setMoreAreas] = useState(false);
   const [kind, setKind] = useState("");
   const navigate = useNavigate();
   const { state } = useSession();
@@ -64,7 +68,8 @@ export function HomePage() {
     if (!managedAdmin || !org) return;
     api.listMembers(org.id).then((m) => setClients(m.members.filter((x) => x.role === "project_owner" && x.status === "active")))
       .catch(() => setClients([]));
-    api.projectKinds().then((k) => { setKinds(k.items); setKind((v) => v || k.default); }).catch(() => setKinds([]));
+    api.projectKinds().then((k) => { setKinds(k.items); setKind((v) => v || k.default); setRequireStandards(Boolean(k.require_standards)); })
+      .catch(() => setKinds([]));
   }, [managedAdmin, orgs]);
 
   async function onCreate(e: FormEvent) {
@@ -79,6 +84,18 @@ export function HomePage() {
     try {
       const project = await api.createProject(org.id, name, description, type, ownerId || undefined,
         managedAdmin ? kind || undefined : undefined);
+      const chosen = Object.entries(files).filter(([, f]) => f) as [StandardArea, File][];
+      if (managedAdmin && chosen.length) {
+        // The project exists; its standards are uploaded next and read and drafted in the background.
+        const failed: string[] = [];
+        for (const [area, file] of chosen) {
+          try { await standardsApi.upload(project.id, area, file); } catch (err) {
+            failed.push(`${AREA_LABELS[area]}: ${err instanceof ApiError ? err.message : "upload failed"}`);
+          }
+        }
+        navigate(`/projects/${project.id}/standards`, { state: failed.length ? { failed } : undefined });
+        return;
+      }
       navigate(`/projects/${project.id}`);
     } catch (err) {
       setFormError(err instanceof ApiError ? err.message : "Could not create the project.");
@@ -103,6 +120,8 @@ export function HomePage() {
   }
 
   const creator = Boolean(access?.can_create_projects);
+  const requiredAreas = (kinds.find((k) => k.key === kind)?.areas ?? []) as StandardArea[];
+  const missing = missingAreas(requiredAreas, files);
   return (
     <div className="page">
       <PageHeader eyebrow={access?.organization ?? undefined} title={`${greeting}${firstName ? `, ${firstName}` : ""}`}
@@ -190,9 +209,27 @@ export function HomePage() {
                   <span className="hint">The Project Manager confirms it with the client at the kickoff.</span>
                 </label>
               )}
+              {managedAdmin && requireStandards && (
+                <fieldset className="plain standards-upload" aria-label="Project standards">
+                  <legend className="field-label">Project standards</legend>
+                  <p className="hint">The rules the AI-DLC follows on this project, one document per area (PDF, Word,
+                    Markdown or text). The AI drafts rules from each; you review and approve them before any work starts.</p>
+                  {AREAS.filter((a) => requiredAreas.includes(a) || moreAreas || files[a]).map((area) => (
+                    <label key={area} className="standards-file">
+                      <span>{AREA_LABELS[area]}{requiredAreas.includes(area) ? " (required)" : " (optional)"}</span>
+                      <input type="file" accept={ACCEPT} aria-label={`Standard for ${AREA_LABELS[area]}`}
+                        onChange={(e) => { const f = e.target.files?.[0] ?? null; setFiles((x) => ({ ...x, [area]: f })); }} />
+                    </label>
+                  ))}
+                  {!moreAreas && <button type="button" className="secondary small" onClick={() => setMoreAreas(true)}>
+                    Add standards for all steps or other areas</button>}
+                  {missing.length > 0 && <span className="hint">Still needed: {missing.map((a) => AREA_LABELS[a]).join(", ")}.</span>}
+                </fieldset>
+              )}
               {formError && <p role="alert" className="error">{formError}</p>}
               <button type="submit" className="block"
-                disabled={busy || !name.trim() || orgs.length === 0 || (Boolean(managedAdmin) && (!ownerId || !kind))}>
+                disabled={busy || !name.trim() || orgs.length === 0 || (Boolean(managedAdmin) && (!ownerId || !kind))
+                  || (Boolean(managedAdmin) && requireStandards && missing.length > 0)}>
                 {busy ? "Creating…" : "Create project"}
               </button>
               <p className="hint">Your team asks follow-up questions before any work starts.</p>

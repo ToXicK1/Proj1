@@ -571,3 +571,26 @@ Frontend 10 unit tests and typecheck pass; browser tests 20 passed (one-organiza
   - the sidebar reads "Software Developer · IDE · Codebase Explorer";
   - the Development overview has the tools in its header.
 - **Not run:** `collab.spec.ts` (the shared self-signup stack), which was updated for the new sidebar.
+
+## 2026-11-30 — Project standards (RD-32); Codebase Explorer fixes; Phase 3a (QA records and the defect board)
+
+- **Backend, full suite: 595 passed, 5 skipped, 0 failed** (the same 5 skips as before; they need tools not installed locally).
+  - `tests/test_standards.py`, 3 tests. Real PDF and Word reading; unsupported and unreadable files refused. The server gate (409 `standards_missing`) on meeting analysis and the assistant until approval. Only administrators upload and approve. Rules stored as `std-<area>-NNN`. Each role gets only its own rules plus the All-steps rules. A weakening version is refused as a conflict, then supersedes v1 once fixed. Older projects are not gated.
+  - `tests/test_codebase.py`, 12 tests, including: a plain folder no longer hides an installed package; the overview leaves out unconnected files; filters keep only connected files.
+  - `tests/test_qa.py`, 6 tests:
+    - structured steps are validated;
+    - runs bind the case version and the commit;
+    - a pass with a failed step, a vague failure and a step-count mismatch are refused;
+    - evidence is stored with its hash and HTML is refused;
+    - completed runs are frozen;
+    - QA only runs tests; administrators and the client are refused;
+    - unconfirmed AI cases are refused, and so is a run without a repository;
+    - the whole defect round trip: triage, assignment to a developer only, assignee-only start and fix, change set required, retest refused before code review, retest needing a passing result on the fixed build, reopen with a reason, the full history with commits, and notifications;
+    - the fixer cannot verify their own fix;
+    - ticket defects land on the board;
+    - the migration moves earlier defects onto the board.
+- **Frontend: 41 passed** (14 files), including the new `standardsApi` and `qaApi` tests. Type check clean; production build succeeds.
+- **Browser, test stack (rebuilt from scratch): 3 passed.**
+  - `accounts.spec.ts` now creates its project through the administrator's form with the two required standards documents (Project management, Requirements). "Create project" is disabled until both are attached. The worker reads them, the AI drafts rules, the administrator approves each area on the Project standards page, and the project then continues as before.
+  - `ide.spec.ts`, both tests. Their expectation was updated for the new "Project standards" link in the administrator's project sidebar.
+- **Not yet covered in the browser:** the QA screens (Test Execution, Defect Management, Developer "Defects & Rework"). Their end-to-end browser test is slice 3e.

@@ -30,6 +30,7 @@ class ProjectOut(BaseModel):
     project_type: str
     status: str
     delivery_scope: str | None = None
+    standards_required: bool = False
 
     @classmethod
     def of(cls, p: Project) -> "ProjectOut":
@@ -41,6 +42,7 @@ class ProjectOut(BaseModel):
             project_type=p.project_type,
             status=p.status,
             delivery_scope=p.delivery_scope,
+            standards_required=bool(p.standards_required),
         )
 
 
@@ -58,6 +60,9 @@ def create_project(
         owner_user_id=body.owner_user_id,
         managed=request.app.state.settings.account_mode == "managed",
         delivery_scope=body.delivery_scope,
+        # Managed organizations: the administrator gives the project's standards before any AI work (app/standards).
+        standards_required=request.app.state.settings.require_project_standards
+        and request.app.state.settings.account_mode == "managed",
     )
     return ProjectOut.of(project).model_dump()
 
@@ -75,11 +80,15 @@ def assign_manager(project_id: uuid.UUID, body: ManagerIn, caller: CsrfCaller, d
 
 
 @router.get("/project-kinds")
-def project_kinds(caller: CurrentCaller) -> dict:
+def project_kinds(caller: CurrentCaller, request: Request) -> dict:
     """The kinds of work a project can be (lifecycle scopes), for the creation form and the kickoff."""
-    from app.portal.lifecycle import SCOPE_LABELS, SCOPES
+    from app.portal.lifecycle import SCOPE_LABELS, SCOPES, departments_for
 
-    return {"items": [{"key": k, "label": SCOPE_LABELS[k]} for k in SCOPES], "default": "feature"}
+    # areas: the standards a project of this kind needs before AI work begins (app/standards)
+    return {"items": [{"key": k, "label": SCOPE_LABELS[k], "areas": ["project_manager", *departments_for(k)]}
+                      for k in SCOPES], "default": "feature",
+            "require_standards": request.app.state.settings.require_project_standards
+            and request.app.state.settings.account_mode == "managed"}
 
 
 @router.get("/projects")

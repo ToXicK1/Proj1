@@ -167,7 +167,9 @@ def resolve(db: Session, config: dict[str, Any], *, project_id: uuid.UUID, profi
         return []
     wanted = {
         "organization": {""}, "team": set(config.get("teams", [])), "project": {str(project_id)},
-        "profile": {profile} if profile else set(), "stage": {stage}, "agent": {agent} if agent else set(),
+        "profile": {profile} if profile else set(),
+        "project_profile": {f"{project_id}:{profile}"} if profile else set(),
+        "stage": {stage}, "agent": {agent} if agent else set(),
     }
     rows = db.execute(select(RuleVersion, Rule).join(Rule, Rule.id == RuleVersion.rule_id)
                       .where(RuleVersion.id.in_(ids))).all()

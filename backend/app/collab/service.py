@@ -353,6 +353,15 @@ def create_ticket(db: Session, user: User, project_id: uuid.UUID, *, title: str,
     db.add(ticket)
     db.flush()
     _comment(db, ticket, "system", None, "Ticket raised. The AI team is checking whether it can answer this itself.")
+    if kind == "defect":  # Phase 3a: every defect is tracked on QA's defect board
+        from app.qa.service import record_reported
+        from app.work.models import WorkItem
+
+        defect = record_reported(db, project, title=ticket.title, source={"ticket": number},
+                                 body={"actual": ticket.body[:20000] or ticket.title, "severity": "medium",
+                                       "reported_by": f"ticket #{number}"})
+        _comment(db, ticket, "system", None, f"Tracked on the defect board as "
+                                             f"{db.get(WorkItem, defect.item_id).key}.")
     people_to_ping = ({assignee} if assignee else team) - {user.id}
     _notify(db, project, people_to_ping, f"ticket:{ticket.id}",
             f"Ticket #{number} for {BY_PROFILE[profile].title}: {ticket.title}")

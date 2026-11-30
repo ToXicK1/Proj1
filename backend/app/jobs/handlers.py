@@ -82,7 +82,15 @@ def _codebase_index(ctx: JobContext) -> None:
     codebase.run_index(ctx.factory, uuid.UUID(ctx.payload["index_id"]), finish=ctx.finish_in)
 
 
+def _standards_read(ctx: JobContext) -> None:
+    from app.standards import service as standards
+
+    standards.run_read(ctx.factory, ctx.settings, ctx.transport, uuid.UUID(ctx.payload["standard_id"]),
+                       finish=ctx.finish_in)
+
+
 HANDLERS: dict[str, Handler] = {
+    "standards.read": _standards_read,
     "codebase.index": _codebase_index,
     "developer_ai.run": _developer_ai,
     "work.meeting_analysis": _meeting_analysis,

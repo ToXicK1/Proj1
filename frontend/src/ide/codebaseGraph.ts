@@ -16,6 +16,7 @@ export interface NodeDto { path: string; name: string; type: FileType; language:
   successors: number; predecessors: number }
 export interface EdgeDto { source: string; target: string; type: Relation; status: string; method: string }
 export interface GraphDto { index: IndexStatusDto; focus: string | null; truncated: boolean; total_files: number;
+  unconnected_hidden?: number;
   nodes: NodeDto[]; edges: EdgeDto[]; external: { name: string; uses: number }[] }
 export interface RelationDto { path: string | null; spec: string; type: Relation; status: string; method: string;
   confidence: number; line: number | null; direction: "incoming" | "outgoing" }
@@ -44,7 +45,7 @@ export const codebaseApi = {
   index: (p: string, branch: string) => request<IndexStatusDto>("POST", `${base(p)}/index`, { branch }),
   tree: (p: string, branch: string) => request<{ index: IndexStatusDto; files: NodeDto[] }>("GET", `${base(p)}/tree?${q({ branch })}`),
   graph: (p: string, branch: string, o: { focus?: string | null; depth?: number; transitive?: boolean; types?: string[];
-    relations?: string[]; external?: boolean }) => request<GraphDto>("GET", `${base(p)}/graph?${q({ branch, ...o })}`),
+    relations?: string[]; external?: boolean; isolated?: boolean }) => request<GraphDto>("GET", `${base(p)}/graph?${q({ branch, ...o })}`),
   file: (p: string, branch: string, path: string, history = false) =>
     request<FileDto>("GET", `${base(p)}/file?${q({ branch, path, history })}`),
   impact: (p: string, branch: string, o: { paths?: string[]; change_set?: string }) =>

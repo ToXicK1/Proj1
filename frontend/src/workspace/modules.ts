@@ -4,7 +4,7 @@ import type { Tone } from "../components/ui";
  * shared screens, or not built yet: then it says which step brings it, and nothing pretends to work. */
 
 export type Module =
-  | { key: string; label: string; screen: "overview" | "steps" | "packages" | "handoffs" | "traceability" | "conversations" | "scope" | "changes" | "intake" | "analysis" | "brief" | "ba_handoff" | "pm_tasks" | "kickoff" | "ide" }
+  | { key: string; label: string; screen: "overview" | "steps" | "packages" | "handoffs" | "traceability" | "conversations" | "scope" | "changes" | "intake" | "analysis" | "brief" | "ba_handoff" | "pm_tasks" | "kickoff" | "ide" | "standards" | "qa_runs" | "defects" | "my_defects" }
   | { key: string; label: string; screen: "records"; kinds: string[] }
   | { key: string; label: string; screen: "later"; step: string; what: string };
 
@@ -14,6 +14,7 @@ export const MODULES: Record<string, Module[]> = {
   // RD-20: the Project Manager's own workspace. The modules arrive in the roadmap's phases (PM_CLIENT_ARCHITECTURE.md).
   project_manager: [
     { key: "overview", label: "PM Overview", screen: "overview" },
+    { key: "standards", label: "Project standards", screen: "standards" },
     { key: "pm_tasks", label: "Tasks", screen: "pm_tasks" },
     { key: "kickoff", label: "Kickoff", screen: "kickoff" },
     { key: "meetings", label: "Client Meetings", screen: "records", kinds: ["meeting"] },
@@ -33,6 +34,7 @@ export const MODULES: Record<string, Module[]> = {
   ],
   business_analyst: [
     { key: "overview", label: "BA Overview", screen: "overview" },
+    { key: "standards", label: "Project standards", screen: "standards" },
     { key: "steps", label: "Lifecycle steps", screen: "steps" },
     { key: "discovery", label: "Discovery", screen: "records", kinds: ["discovery_question"] },
     { key: "requirements", label: "Requirements", screen: "records", kinds: ["requirement"] },
@@ -50,6 +52,7 @@ export const MODULES: Record<string, Module[]> = {
   ],
   solution_architect: [
     { key: "overview", label: "Architecture Overview", screen: "overview" },
+    { key: "standards", label: "Project standards", screen: "standards" },
     { key: "steps", label: "Lifecycle steps", screen: "steps" },
     { key: "requirements", label: "Requirements Analysis", screen: "records", kinds: ["architecture_driver"] },
     { key: "system", label: "System Design", screen: "records", kinds: ["architecture_diagram", "architecture_document"] },
@@ -67,6 +70,7 @@ export const MODULES: Record<string, Module[]> = {
   ],
   ui_ux_designer: [
     { key: "overview", label: "Design Overview", screen: "overview" },
+    { key: "standards", label: "Project standards", screen: "standards" },
     { key: "steps", label: "Lifecycle steps", screen: "steps" },
     { key: "research", label: "Research & Discovery", screen: "records", kinds: ["persona", "research_note"] },
     { key: "journeys", label: "User Journeys", screen: "records", kinds: ["user_journey"] },
@@ -85,6 +89,7 @@ export const MODULES: Record<string, Module[]> = {
   ],
   software_developer: [
     { key: "overview", label: "Development Overview", screen: "overview" },
+    { key: "standards", label: "Project standards", screen: "standards" },
     { key: "steps", label: "Lifecycle steps", screen: "steps" },
     later("tasks", "Requirements & Tasks", "7.3", "development tasks from approved stories"),
     later("plan", "Implementation Plan", "7.3", "modules, dependencies and sequencing"),
@@ -92,7 +97,7 @@ export const MODULES: Record<string, Module[]> = {
     later("modules", "Modules & Components", "7.3", "module records linked to the architecture"),
     later("api", "API Development", "7.3", "implemented endpoints against the API contract"),
     later("db", "Database & Migrations", "7.3", "migrations against the approved data model"),
-    later("defects", "Defects & Rework", "7.4", "defects received from QA"),
+    { key: "defects", label: "Defects & Rework", screen: "my_defects" },
     later("docs", "Documentation", "7.3", "developer documentation"),
     { key: "reviews", label: "Reviews & Approvals", screen: "packages" },
     { key: "handoffs", label: "Handoffs", screen: "handoffs" },
@@ -100,18 +105,19 @@ export const MODULES: Record<string, Module[]> = {
   ],
   qa_security: [
     { key: "overview", label: "QA Overview", screen: "overview" },
+    { key: "standards", label: "Project standards", screen: "standards" },
     { key: "steps", label: "Lifecycle steps", screen: "steps" },
     later("strategy", "Test Strategy", "7.4", "the test strategy document"),
-    later("cases", "Test Cases", "7.4", "test cases linked to requirements"),
-    later("suites", "Test Suites", "7.4", "suites and campaigns"),
-    later("execution", "Test Execution", "7.4", "manual and automated runs with evidence"),
+    { key: "cases", label: "Test Cases", screen: "records", kinds: ["test_case"] },
+    { key: "suites", label: "Test Suites & Campaigns", screen: "records", kinds: ["test_suite"] },
+    { key: "execution", label: "Test Execution", screen: "qa_runs" },
     later("functional", "Functional Testing", "7.4", "functional runs"),
     later("api", "API & Integration Testing", "7.4", "API runs"),
     later("regression", "Regression Testing", "7.4", "regression runs"),
     later("performance", "Performance Testing", "7.4", "short load runs against the preview environment"),
     later("security", "Security Assessment", "7.4", "assessment sections and findings"),
     later("vulns", "Vulnerability Management", "7.4", "dependency and static analysis findings"),
-    later("defects", "Defect Management", "7.4", "the defect board"),
+    { key: "defects", label: "Defect Management", screen: "defects" },
     later("uat", "UAT", "7.4", "the owner's acceptance testing"),
     later("reports", "Quality Reports", "7.4", "reports from recorded runs"),
     { key: "reviews", label: "Sign-off", screen: "packages" },
@@ -120,6 +126,7 @@ export const MODULES: Record<string, Module[]> = {
   ],
   devops_release: [
     { key: "overview", label: "DevOps Overview", screen: "overview" },
+    { key: "standards", label: "Project standards", screen: "standards" },
     { key: "steps", label: "Lifecycle steps", screen: "steps" },
     later("infra", "Infrastructure", "7.5", "the infrastructure overview"),
     later("envs", "Environments", "7.5", "development, test and the local staging environment"),

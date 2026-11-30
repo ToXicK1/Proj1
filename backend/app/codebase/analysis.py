@@ -150,7 +150,9 @@ class Resolver:
         if target:
             return [Edge(importer, target, spec, rel, "python_ast", status, 1.0 if status == "confirmed" else 0.6,
                          line)]
-        if top in STDLIB or top not in self.top_level:
+        # Internal only if the repository has a module or regular package of that name at some root (`x.py` or
+        # `x/__init__.py`): a plain folder called `alembic` does not hide the installed alembic package.
+        if top in STDLIB or top not in self.modules:
             return [Edge(importer, None, spec, rel, "python_ast", "external", 1.0, line)]
         return [Edge(importer, None, spec, rel, "python_ast", "unresolved", 0.0, line)]
 

@@ -801,3 +801,59 @@ Every path must be a file of the branch's index. Anything else, including `../`,
   - a role's overview → Workspace (for the PM: → Professional team);
   - Professional team → the project overview;
   - the IDE's ⤺ → Development overview.
+
+## 2026-11-30 — Project standards (RD-32); Codebase Explorer fixes
+
+- **Project standards.**
+  - When an administrator creates a project, the form asks for one document per area the kind of work uses (PDF, Word, Markdown or text, up to 10 MB). "Create project" stays disabled until each required area has a file. Optional documents for "All steps" and other areas can be added.
+  - The worker reads each document (`pypdf`, `python-docx`; encrypted or image-only PDFs are refused). The AI drafts up to 60 rules, each mandatory or recommended. If the AI cannot draft, the administrator writes the rules by hand.
+  - The new **Project standards** page (project sidebar, for administrators and the PM) shows each area's status and the full document. The administrator keeps, edits, removes or adds rules, then approves. A new version of a document replaces the old one once it is approved.
+  - Approved rules become project rules (`project` for All steps, new scope `project_profile` per role). A version that weakens a mandatory rule is refused as a conflict.
+  - **Server-side gate:** meeting analysis, the assistant, kickoff, the brief and the Developer AI return `409 standards_missing` until every required area is approved.
+  - Every AI step gets its role's approved rules and the All-steps rules at the top of its instructions. Lead agents also get a `read_standard` tool to read the full document, for their own role only.
+  - Each department's workspace has a "Project standards" module showing that role's rules. Professionals see only their own areas and All steps; clients are refused.
+  - Projects created before this change, and self-serve projects, have no requirement. The setting `AIDLC_REQUIRE_PROJECT_STANDARDS=false` turns it off for an installation.
+  - Migration `0038_project_standards`.
+- **Codebase Explorer fixes (from your testing on the KYA folder).**
+  - The overview leaves out files with no relationships, says how many, and has a "Files without dependencies" switch.
+  - Filters keep only the files the chosen relationships connect.
+  - Folders expand and collapse with one click.
+  - Click a file again, press Esc, click the empty canvas, or use ✕ to deselect.
+  - Depth and Transitive are disabled until a file is selected.
+  - Selecting a file no longer resets the zoom.
+  - Full screen is real full screen.
+  - A plain folder named like an installed package (`alembic/`) no longer hides that package.
+- **Known limitation:** repository paths cannot contain a segment starting with a dot (`.gitignore`, `.github`), so such files are skipped on import.
+
+## 2026-11-30 — Phase 3a: QA records, manual test runs and the defect board
+
+- **Record kinds (QA & Security):**
+  - `test_case` (TC): objective, preconditions, ordered steps (action and expected), expected result, priority, type, manual or automated.
+  - `test_suite` (TS): a suite or a campaign, listing case keys in run order, with a target and entry and exit criteria.
+  - `defect` (DEF): what happens, what is expected, steps to reproduce, severity and priority, environment, the commit it was found in.
+  - All three are versioned, linked, commented and packaged like every other record. Steps are checked on every version (new field type `steps`).
+- **Manual runs** (`app/qa`, migration `0039_qa_workbench`):
+  - A run binds the exact current version of each case, and one commit: the default branch's head, or a change set's commit.
+  - An AI-suggested case is run only after a person confirms it.
+  - Each step records what was actually seen. A case cannot be "passed" while a step failed or did not run, and a failure must say what happened.
+  - Evidence (screenshots, PDFs, logs) goes to object storage with its SHA-256 and is downloaded with `nosniff`. HTML and scripts are refused.
+  - Completing a run computes its counts from the recorded results; cases never run stay "not run". A completed run never changes again.
+- **The defect board:** New → Triaged → Assigned → In progress → Fixed → Ready for retest → Retesting → Closed, or Reopened. The server enforces each move:
+  - QA reports, triages and assigns, and only to one of the project's Software Developers.
+  - Only the assignee starts work and marks it Fixed, naming the change set.
+  - "Ready for retest" needs that change set approved in code review; the defect then records the reviewed or merged commit.
+  - Closing after a retest needs a passing result recorded on the fixed build, by someone other than the person who fixed it.
+  - Closing without a fix and reopening need a reason.
+  - Every move is recorded with who made it, the note and the commit; it is audited, notified and published as a live event.
+  - The AI has no path to run tests, record results or move a defect.
+- **Defects reported elsewhere land on the board:**
+  - a ticket of kind "defect" (the ticket says which DEF it became);
+  - the client's defect feedback and test reports, including feedback reclassified as a defect.
+  - The migration moved every earlier defect ticket and defect feedback onto the board as New.
+- **Screens:**
+  - QA's workspace has Test Cases (with a step editor), Test Suites & Campaigns, Test Execution (start a run, record each step, attach evidence, raise a defect from a failure, complete) and Defect Management (the board, with only the moves the server allows this person).
+  - The Developer's workspace has "Defects & Rework": the defects assigned to them.
+  - Home shows the defects waiting on each person.
+- **Access:** QA records and runs. The PM and the project's Software Developers read. Administrators are refused (RD-31). The client is refused.
+- **Not in 3a:** automated runs and the test preview (3b), security scans (3c), performance, UAT, reports and sign-off (3d).
+

@@ -193,6 +193,9 @@ def start(db: Session, user: User, project_id: uuid.UUID, package_id: uuid.UUID,
     from app.workflows import service as engine
 
     project, _ = work._scope(db, user, project_id, oversight=True)  # an administrator may start it for the PM (RD-27)
+    from app.standards.service import require_ready
+
+    require_ready(db, project)  # no AI work before the project's standards are approved
     by_admin = project.project_manager_id != user.id
     if by_admin:
         if not _is_admin(db, user, project):

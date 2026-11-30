@@ -1,0 +1,75 @@
+import { request, uploadFile } from "../api";
+
+// QA & Security (Phase 3a): manual test runs bound to a commit, recorded results with evidence, and the defect board.
+// Every rule (who may move a defect, honest results, frozen runs) is enforced on the server; these are the calls.
+
+export type ResultStatus = "not_run" | "passed" | "failed" | "blocked" | "skipped";
+export type StepStatus = "passed" | "failed" | "blocked" | "not_run";
+export interface TestStep { action: string; expected?: string }
+export interface EvidenceDto { id: string; filename: string; content_type: string; size_bytes: number; sha256: string; created_at: string | null }
+export interface ResultDto {
+  id: string; case_id: string; case_key: string; case_title: string; case_version: number; case_steps: TestStep[];
+  expected_result: string; preconditions: string; status: ResultStatus; steps: { actual: string; status: StepStatus }[];
+  notes: string; executed_by: string | null; executed_at: string | null; evidence: EvidenceDto[];
+}
+export interface RunDto {
+  id: string; number: number; kind: string; title: string; status: "in_progress" | "completed" | "aborted";
+  commit_sha: string; commit_source: string; summary: Partial<Record<ResultStatus | "total", number>>;
+  started_by: string | null; started_at: string | null; finished_at: string | null; results?: ResultDto[];
+}
+export type DefectState = "new" | "triaged" | "assigned" | "in_progress" | "fixed" | "ready_for_retest" | "retesting" | "closed" | "reopened";
+export interface DefectDto {
+  id: string; key: string; title: string; state: DefectState; state_label: string; severity: string | null;
+  priority: string | null; assignee_id: string | null; assignee: string | null; fixed_by: string | null;
+  fixed_in_sha: string; fixed_in_change_set: number | null; source: Record<string, unknown>; updated_at: string | null;
+  body?: Record<string, string>; version?: number; found_in_run?: number | null; retest_run?: number | null;
+  history?: { from: string; to: string; by: string; note: string; sha: string; at: string | null }[];
+}
+export interface BoardDto {
+  states: { key: DefectState; label: string }[]; defects: DefectDto[];
+  transitions: { from: DefectState; to: DefectState; by: "qa" | "assignee" | "either"; note: boolean }[];
+  developers: { id: string; name: string }[]; you: { qa: boolean; developer: boolean; id: string };
+}
+export interface MoveIn { to: DefectState; note?: string; assignee?: string; change_set_id?: string; result_id?: string }
+
+const base = (p: string) => `/api/v1/projects/${encodeURIComponent(p)}/qa`;
+const id = encodeURIComponent;
+export const qaApi = {
+  runs: (p: string) => request<{ items: RunDto[] }>("GET", `${base(p)}/runs`),
+  run: (p: string, r: string) => request<RunDto>("GET", `${base(p)}/runs/${id(r)}`),
+  startRun: (p: string, body: { title: string; suite_id?: string; case_ids?: string[]; change_set_id?: string }) =>
+    request<RunDto>("POST", `${base(p)}/runs`, body),
+  record: (p: string, r: string, res: string, body: { status: ResultStatus; steps: { actual: string; status: StepStatus }[]; notes: string }) =>
+    request<RunDto>("PUT", `${base(p)}/runs/${id(r)}/results/${id(res)}`, body),
+  evidence: (p: string, r: string, res: string, file: File) =>
+    uploadFile<EvidenceDto>(`${base(p)}/runs/${id(r)}/results/${id(res)}/evidence?filename=${id(file.name)}`, file),
+  evidenceUrl: (p: string, e: string) => `${base(p)}/evidence/${id(e)}`,
+  complete: (p: string, r: string) => request<RunDto>("POST", `${base(p)}/runs/${id(r)}/complete`),
+  abort: (p: string, r: string) => request<RunDto>("POST", `${base(p)}/runs/${id(r)}/abort`),
+  board: (p: string, mine = false) => request<BoardDto>("GET", `${base(p)}/defects${mine ? "?mine=true" : ""}`),
+  defect: (p: string, d: string) => request<DefectDto>("GET", `${base(p)}/defects/${id(d)}`),
+  report: (p: string, body: { title: string; body: Record<string, string>; from_result_id?: string }) =>
+    request<DefectDto>("POST", `${base(p)}/defects`, body),
+  move: (p: string, d: string, body: MoveIn) => request<DefectDto>("POST", `${base(p)}/defects/${id(d)}/move`, body),
+};
+
+/** The moves this person may make from a defect's state: QA's, the assignee's, or either. The server decides. */
+export function movesFor(board: Pick<BoardDto, "transitions" | "you">, defect: Pick<DefectDto, "state" | "assignee_id">) {
+  const assignee = defect.assignee_id === board.you.id;
+  return board.transitions.filter((t) => t.from === defect.state && (
+    t.by === "qa" ? board.you.qa : t.by === "assignee" ? assignee : board.you.qa || assignee));
+}
+
+/** A result's overall status as recorded steps allow it: a pass needs every step passed. */
+export function allowedResults(steps: { status: StepStatus }[]): ResultStatus[] {
+  const allPassed = steps.every((s) => s.status === "passed");
+  return (["passed", "failed", "blocked", "skipped", "not_run"] as ResultStatus[]).filter((s) => s !== "passed" || allPassed);
+}
+
+export const STATE_TONE: Record<DefectState, "neutral" | "info" | "pending" | "success" | "error" | "warning"> = {
+  new: "warning", triaged: "info", assigned: "info", in_progress: "pending", fixed: "pending",
+  ready_for_retest: "pending", retesting: "pending", closed: "success", reopened: "error",
+};
+export const SEVERITY_TONE: Record<string, "error" | "warning" | "info" | "neutral"> = {
+  critical: "error", high: "error", medium: "warning", low: "neutral",
+};

@@ -31,7 +31,7 @@ async function signInNewDeveloper(browser: Browser): Promise<Page> {
   await expect(main.getByRole("link", { name: "Workspace" })).toHaveCount(0);
   await admin.getByRole("navigation", { name: "Projects" }).getByRole("link", { name: "Clinic booking" }).click();
   const projectUrl = admin.url().replace(/[?#].*$/, "");
-  await expect(admin.getByRole("navigation", { name: "Professional profiles" }).getByRole("link")).toHaveText(["Professional team"]);
+  await expect(admin.getByRole("navigation", { name: "Professional profiles" }).getByRole("link")).toHaveText(["Project standards", "Professional team"]);
   await admin.goto(`${projectUrl}/team`);
   await expect(admin.getByRole("list", { name: "Departments" }).getByRole("listitem")).toHaveCount(7);
   await expect(admin.getByRole("link", { name: /^Open .* workspace$/ })).toHaveCount(0);  // the summary only

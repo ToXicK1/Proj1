@@ -168,9 +168,35 @@ def workspaces(projects: list[tuple[Any, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def _defects(db: Session, user: User, projects: list[tuple[Any, Any]]) -> list[dict[str, Any]]:
+    """Defects waiting on this person: assigned to them (developers), or for QA to triage or retest."""
+    from app.qa.models import Defect
+    from app.work.models import WorkItem, WorkItemVersion
+
+    mine = {p.id: p for p, s in projects if s.kind == "professional" and "software_developer" in s.profiles}
+    qa = {p.id: p for p, s in projects if s.kind == "professional" and "qa_security" in s.profiles}
+    if not mine and not qa:
+        return []
+    rows = db.execute(select(Defect, WorkItem).join(WorkItem, WorkItem.id == Defect.item_id).where(
+        WorkItem.status != "archived",
+        ((Defect.project_id.in_(mine)) & (Defect.assignee_user_id == user.id)
+         & Defect.state.in_(("assigned", "in_progress", "reopened", "fixed")))
+        | ((Defect.project_id.in_(qa)) & Defect.state.in_(("new", "ready_for_retest", "retesting"))))
+        .order_by(Defect.updated_at.desc()).limit(LIMIT)).all()
+    out = []
+    for d, item in rows:
+        version = db.get(WorkItemVersion, item.current_version_id)
+        project = mine.get(d.project_id) or qa[d.project_id]
+        out.append({"project_id": str(d.project_id), "project": project.name, "id": str(item.id), "key": item.key,
+                    "title": item.title, "state": d.state, "severity": version.body.get("severity"),
+                    "for": "developer" if d.assignee_user_id == user.id and d.project_id in mine else "qa"})
+    return out
+
+
 def my_day(db: Session, user: User) -> dict[str, Any]:
     projects = _projects(db, user)
-    return {"change_sets": _change_sets(db, user, projects), "packages": _packages(db, user, projects),
+    return {"change_sets": _change_sets(db, user, projects), "defects": _defects(db, user, projects),
+            "packages": _packages(db, user, projects),
             "tickets": _tickets(db, user, projects), "messages": _messages(db, user, projects),
             "notifications": _notifications(db, user), "ai_updates": _ai_updates(db, projects),
             "workspaces": workspaces(projects)}

@@ -70,6 +70,7 @@ def settings(db_url: str) -> Settings:
         signup_mode="personal",  # most tests work inside one private organization per account
         account_mode="self_service",  # most tests sign people up; tests/test_accounts.py covers managed accounts
         jobs_inline=True,  # queued work runs in-process right after each response
+        require_project_standards=False,  # covered by tests/test_standards.py, which turns it on
     )
 
 

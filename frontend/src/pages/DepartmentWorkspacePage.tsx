@@ -6,6 +6,9 @@ import { DepartmentStatus, TeamChat, projectChat } from "../portal/Collaboration
 import { PROFILES } from "../portal/roles";
 import { MODULES, PATH_DEPARTMENT } from "../workspace/modules";
 import { ROLE_SPACES } from "../workspace/tools";
+import { RoleStandards } from "../workspace/RoleStandards";
+import { DefectBoard } from "../workspace/DefectBoard";
+import { QaRuns } from "../workspace/QaRuns";
 import { Records } from "../workspace/Records";
 import { Handoffs, Later, Packages, Traceability } from "../workspace/Screens";
 import { Steps } from "../workspace/Steps";
@@ -83,6 +86,10 @@ export function DepartmentWorkspacePage() {
         <main className="workspace-main stack" aria-label={current.label}>
           <h2>{current.label}</h2>
           {current.screen === "overview" && <Overview card={card} projectId={projectId} department={department} />}
+          {current.screen === "standards" && <RoleStandards projectId={projectId} department={department} />}
+          {current.screen === "qa_runs" && <QaRuns projectId={projectId} canRun={canEdit} />}
+          {current.screen === "defects" && <DefectBoard projectId={projectId} />}
+          {current.screen === "my_defects" && <DefectBoard projectId={projectId} mine />}
           {current.screen === "records" && (
             <Records key={current.key} projectId={projectId} department={department} kinds={current.kinds} all={kinds} />
           )}

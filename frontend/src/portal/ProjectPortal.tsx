@@ -838,6 +838,11 @@ export function ProjectPortal({ projectId }: { projectId: string }) {
         {tab === "Overview" && <Overview data={data} projectId={projectId} onChange={refresh} onBrief={() => setTab("Project brief")}
           onReview={(stage) => { setWanted(stage); setTab("Deliverables"); }} />}
         {tab === "Overview" && scope?.kind === "admin" && (
+          <Panel title="Project standards" label="Project standards status">
+            <Link className="button secondary" to={`/projects/${encodeURIComponent(projectId)}/standards`}>Review the project standards</Link>
+          </Panel>
+        )}
+        {tab === "Overview" && scope?.kind === "admin" && (
           <Panel title="Start delivery for the Project Manager" label="Start delivery for the Project Manager">
             <p className="muted small">Only when the Project Manager is not available (RD-27): you give a reason, and the PM is told.</p>
             <BaHandoff projectId={projectId} oversight />

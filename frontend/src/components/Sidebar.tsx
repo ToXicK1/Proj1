@@ -117,6 +117,11 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
                   </Link>
                   {here && scope && kind !== "member" && scope.profiles.length > 0 && (
                     <nav className="nav-sub" aria-label="Professional profiles">
+                      {(kind === "admin" || kind === "manager") && (
+                        <NavLink active={location.pathname.endsWith("/standards")} to={`/projects/${encodeURIComponent(projectId)}/standards`}>
+                          Project standards
+                        </NavLink>
+                      )}
                       {(kind === "admin" || kind === "manager") && (  /* the department overview: oversight only */
                         <NavLink active={profile === "team"} to={`/projects/${encodeURIComponent(projectId)}/team`}>
                           Professional team

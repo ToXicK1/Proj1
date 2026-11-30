@@ -25,10 +25,10 @@ export interface Codebase {
   status: IndexStatusDto | null; files: NodeDto[]; graph: GraphDto | null; selected: string | null; details: FileDto | null;
   impact: ImpactDto | null; chain: string[]; error: string | null; busy: boolean;
   focus: string | null; transitive: boolean; depth: number; types: Set<FileType>; relations: Set<Relation>;
-  external: boolean; collapsed: Set<string>; layoutKey: number;
+  external: boolean; isolated: boolean; collapsed: Set<string>; layoutKey: number;
   select: (path: string | null) => void; setFocus: (path: string | null) => void; setTransitive: (v: boolean) => void;
   setDepth: (v: number) => void; toggleType: (t: FileType) => void; toggleRelation: (r: Relation) => void;
-  setExternal: (v: boolean) => void; toggleFolder: (path: string) => void; resetLayout: () => void;
+  setExternal: (v: boolean) => void; setIsolated: (v: boolean) => void; toggleFolder: (path: string) => void; resetLayout: () => void;
   refresh: () => Promise<void>; showImpact: (o: { paths?: string[]; change_set?: string }) => Promise<void>;
   showChain: (target: string) => Promise<void>; clearHighlights: () => void; loadHistory: () => Promise<void>;
   open: (path: string) => void;
@@ -52,6 +52,7 @@ export function useCodebase(projectId: string, branch: string, events: Workspace
   const [types, setTypes] = useState<Set<FileType>>(new Set());
   const [relations, setRelations] = useState<Set<Relation>>(new Set());
   const [external, setExternal] = useState(false);
+  const [isolated, setIsolated] = useState(false);  // files with no relationship: left out of the overview
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [layoutKey, setLayoutKey] = useState(0);
   const seen = useRef(0);
@@ -75,14 +76,14 @@ export function useCodebase(projectId: string, branch: string, events: Workspace
   const indexed = Boolean(status?.commit);
   useEffect(() => {
     if (!enabled || !indexed) return;
-    codebaseApi.graph(projectId, branch, { focus, depth, transitive, types: [...types], relations: [...relations], external })
+    codebaseApi.graph(projectId, branch, { focus, depth, transitive, types: [...types], relations: [...relations], external, isolated })
       .then((g) => {
         setGraph(g); setError(null);
         if (!focus) setCollapsed(autoCollapse(g.nodes.map((n) => n.path)));  // a readable overview of a large repository
         else setCollapsed(new Set());
       })
       .catch((e) => setError(problem(e)));
-  }, [enabled, indexed, projectId, branch, focus, depth, transitive, types, relations, external, status?.commit]);
+  }, [enabled, indexed, projectId, branch, focus, depth, transitive, types, relations, external, isolated, status?.commit]);
 
   useEffect(() => {
     if (!selected || !indexed) { setDetails(null); return; }
@@ -105,12 +106,13 @@ export function useCodebase(projectId: string, branch: string, events: Workspace
   const select = (path: string | null) => {
     setSelected(path); setChain([]);
     if (path && graph && !graph.nodes.some((n) => n.path === path)) setFocus(path);  // bring it into the graph
-    if (path) setCollapsed((c) => new Set([...c].filter((f) => !path.startsWith(`${f}/`))));
+    if (path) setCollapsed((c) => ([...c].some((f) => path.startsWith(`${f}/`))  // open its folder only if it is collapsed
+      ? new Set([...c].filter((f) => !path.startsWith(`${f}/`))) : c));  // same set: nothing redraws, the view stays
   };
   return {
     status, files, graph, selected, details, impact, chain, error, busy, focus, transitive, depth, types, relations,
-    external, collapsed, layoutKey,
-    select, setFocus, setTransitive, setDepth, setExternal,
+    external, isolated, collapsed, layoutKey,
+    select, setFocus, setTransitive, setDepth, setExternal, setIsolated,
     toggleType: (t) => setTypes((s) => { const n = new Set(s); if (n.has(t)) n.delete(t); else n.add(t); return n; }),
     toggleRelation: (r) => setRelations((s) => { const n = new Set(s); if (n.has(r)) n.delete(r); else n.add(r); return n; }),
     toggleFolder: (path) => setCollapsed((s) => { const n = new Set(s); if (n.has(path)) n.delete(path); else n.add(path); return n; }),
@@ -225,7 +227,7 @@ function FileNode({ data }: NodeProps<Node<FileNodeData>>) {
         <Handle type="target" position={Position.Left} /><Handle type="source" position={Position.Right} />
         <strong>📁 {data.folder.split("/").pop()}/</strong>
         <span className="cb-path">{data.folder} · {data.files} files (collapsed)</span>
-        <button type="button" className="cb-mini" onClick={() => data.onCollapse(data.folder!)}>Expand</button>
+        <span className="cb-mini" aria-hidden="true">Click to expand</span>  {/* the node itself expands: one toggle */}
       </div>
     );
   }
@@ -290,16 +292,32 @@ function GraphCanvas({ cb }: { cb: Codebase }) {
       className: `cb-edge cb-edge-${e.type} cb-edge-${e.status}${lit ? (e.target === cb.selected ? " cb-edge-in" : " cb-edge-out") : ""}${onChain ? " cb-edge-chain" : ""}${cb.selected && !lit && !onChain ? " cb-edge-dim" : ""}`,
     };
   });
-  useEffect(() => { window.setTimeout(() => flow.fitView({ padding: 0.15, maxZoom: 1.2 }), 50); },
-    [flow, cb.graph, cb.layoutKey, cb.collapsed]);
+  // Fit only when what is drawn changes (never on a click, a hover or a selection: that would undo the person's zoom).
+  const flowRef = useRef(flow);
+  flowRef.current = flow;
+  useEffect(() => {
+    const t = window.setTimeout(() => flowRef.current.fitView({ padding: 0.15, maxZoom: 1.2 }), 60);
+    return () => window.clearTimeout(t);
+  }, [cb.graph, cb.layoutKey, cb.collapsed]);
+  useEffect(() => {
+    const refit = () => window.setTimeout(() => flowRef.current.fitView({ padding: 0.15, maxZoom: 1.2 }), 120);
+    document.addEventListener("fullscreenchange", refit);
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { setMenu(null); cb.select(null); } };
+    window.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("fullscreenchange", refit); window.removeEventListener("keydown", esc); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="cb-canvas" aria-label="Dependency graph" onClick={() => setMenu(null)}>
       <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} minZoom={0.05} maxZoom={2} nodesConnectable={false}
-        onNodeClick={(_, n) => { if (n.id.startsWith("folder:")) cb.toggleFolder(n.id.slice(7)); else if (!n.id.startsWith("external:")) cb.select(n.id); }}
+        onNodeClick={(_, n) => {
+          if (n.id.startsWith("folder:")) cb.toggleFolder(n.id.slice(7));
+          else if (!n.id.startsWith("external:")) cb.select(cb.selected === n.id ? null : n.id);  // a second click deselects
+        }}
         onNodeDoubleClick={(_, n) => { if (!n.id.includes(":")) cb.open(n.id); }}
         onNodeContextMenu={(ev, n) => { if (n.id.includes(":")) return; ev.preventDefault(); cb.select(n.id); setMenu({ x: ev.clientX, y: ev.clientY, path: n.id }); }}
-        onPaneClick={() => setMenu(null)} proOptions={{ hideAttribution: true }}>
+        onPaneClick={() => { setMenu(null); cb.select(null); }} proOptions={{ hideAttribution: true }}>
         <Background gap={24} />
         <Controls showInteractive={false} />
         <MiniMap pannable zoomable nodeStrokeWidth={3} />
@@ -362,7 +380,10 @@ function Inspector({ cb }: { cb: Codebase }) {
   const other = d.successors.filter((r) => !r.path);
   return (
     <div className="cb-inspector stack-sm" aria-label={`Inspector for ${d.file.path}`}>
-      <h3>{d.file.name}</h3>
+      <div className="cb-row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+        <h3>{d.file.name}</h3>
+        <button type="button" className="cb-mini" aria-label="Deselect the file" title="Deselect (Esc)" onClick={() => cb.select(null)}>✕</button>
+      </div>
       <p className="cb-path">{d.file.path}</p>
       <p className="cb-hint">{d.file.type} · {d.file.language || d.extension || "file"} · {d.file.size.toLocaleString()} bytes
         {d.file.status === "parse_error" ? ` · could not be parsed: ${d.analysis_error}` : ""}</p>
@@ -406,6 +427,13 @@ function Inspector({ cb }: { cb: Codebase }) {
 
 export function CodebaseMain({ cb, branch }: { cb: Codebase; branch: string }) {
   const g = cb.graph;
+  const mainRef = useRef<HTMLDivElement | null>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => {
+    const on = () => setFullscreen(document.fullscreenElement === mainRef.current && mainRef.current !== null);
+    document.addEventListener("fullscreenchange", on);
+    return () => document.removeEventListener("fullscreenchange", on);
+  }, []);
   if (!cb.status || cb.status.status === "not_indexed" || (!cb.status.commit && cb.status.status !== "indexing")) {
     return (
       <div className="cb-empty"><p>{cb.status?.status === "failed" ? `The analysis failed: ${cb.status.failure}`
@@ -413,12 +441,18 @@ export function CodebaseMain({ cb, branch }: { cb: Codebase; branch: string }) {
     );
   }
   return (
-    <div className="cb-main">
+    <div className="cb-main" ref={mainRef}>
       <div className="cb-toolbar" role="toolbar" aria-label="Graph controls">
-        <label>Depth <select value={cb.depth} disabled={cb.transitive} onChange={(e) => cb.setDepth(Number(e.target.value))}>
+        <label title={cb.focus ? "How many steps around the focused file" : "Focus a file to use depth"}>Depth <select value={cb.depth}
+          disabled={cb.transitive || !cb.focus} onChange={(e) => cb.setDepth(Number(e.target.value))}>
           {[1, 2, 3, 4, 5, 6].map((d) => <option key={d} value={d}>{d}</option>)}</select></label>
-        <label><input type="checkbox" checked={cb.transitive} onChange={(e) => cb.setTransitive(e.target.checked)} /> Transitive</label>
+        <label title={cb.focus ? "Everything connected to the focused file" : "Focus a file to use this"}><input type="checkbox"
+          checked={cb.transitive} disabled={!cb.focus} onChange={(e) => cb.setTransitive(e.target.checked)} /> Transitive</label>
         <label><input type="checkbox" checked={cb.external} onChange={(e) => cb.setExternal(e.target.checked)} /> External packages</label>
+        {!cb.focus && (cb.isolated || (cb.graph?.unconnected_hidden ?? 0) > 0) && (
+          <label title="Docs, configuration and scripts that no code imports"><input type="checkbox" checked={cb.isolated}
+            onChange={(e) => cb.setIsolated(e.target.checked)} /> Files without dependencies{cb.graph?.unconnected_hidden ? ` (${cb.graph.unconnected_hidden})` : ""}</label>
+        )}
         <details className="cb-filter"><summary>File types{cb.types.size ? ` (${cb.types.size})` : ""}</summary>
           {TYPES.map(([t, label]) => <label key={t}><input type="checkbox" checked={cb.types.has(t)} onChange={() => cb.toggleType(t)} /> {label}</label>)}</details>
         <details className="cb-filter"><summary>Relationships{cb.relations.size ? ` (${cb.relations.size})` : ""}</summary>
@@ -426,6 +460,10 @@ export function CodebaseMain({ cb, branch }: { cb: Codebase; branch: string }) {
         {cb.focus && <button type="button" className="cb-mini" onClick={() => cb.setFocus(null)}>Whole repository</button>}
         {(cb.impact || cb.chain.length > 0) && <button type="button" className="cb-mini" onClick={cb.clearHighlights}>Clear highlights</button>}
         <button type="button" className="cb-mini" onClick={cb.resetLayout}>Reset layout</button>
+        <button type="button" className="cb-mini" onClick={() => {
+          if (document.fullscreenElement) void document.exitFullscreen();
+          else void mainRef.current?.requestFullscreen?.().catch(() => undefined);
+        }}>{fullscreen ? "Exit full screen" : "Full screen"}</button>
       </div>
       {g?.truncated && <p className="cb-banner">Showing the {g.nodes.length} most connected of {g.total_files} files. Search or select a file to focus on it.</p>}
       {cb.focus && <p className="cb-banner">Around <strong>{cb.focus}</strong>{cb.transitive ? ", everything connected to it" : `, ${cb.depth} step(s) each way`}.</p>}
@@ -437,6 +475,9 @@ export function CodebaseMain({ cb, branch }: { cb: Codebase; branch: string }) {
         </div>
       )}
       {cb.chain.length > 0 && <p className="cb-banner">Dependency chain: {cb.chain.join(" → ")}</p>}
+      {g && g.nodes.length === 0 && (
+        <p className="cb-banner">No files match these filters{cb.relations.size ? ": the code has no relationships of the chosen kinds" : ""}.</p>
+      )}
       <div className="cb-body">
         <ReactFlowProvider><GraphCanvas cb={cb} /></ReactFlowProvider>
         <Inspector cb={cb} />

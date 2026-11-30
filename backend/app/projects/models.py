@@ -34,6 +34,9 @@ class Project(Base):
     # The kind of work (a lifecycle scope), chosen when the project is created and confirmed at the kickoff. It is
     # locked once the client approves the brief, and delivery starts with it.
     delivery_scope: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # New projects need approved standards for their areas before any AI work begins (app/standards); projects created
+    # before that rule existed do not.
+    standards_required: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 

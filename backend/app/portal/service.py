@@ -840,10 +840,12 @@ def post_message(db: Session, user: User, project_id: uuid.UUID, *, body: str, p
     target = PM_PROFILE if managed else (result.profile or profile or CLIENT_TEAM[0].profile)
     owner_row = _store(db, project, target, "owner", user.id, body, result.intent, version.id if version else None)
     if result.feedback_kind:
-        db.add(OwnerFeedback(id=uuid7(), organization_id=project.organization_id, project_id=project.id,
-                             message_id=owner_row.id, artifact_version_id=version.id if version else None,
-                             kind=result.feedback_kind, profile_key=target, summary=body[:300],
-                             classifier_version=CLASSIFIER_VERSION, classification_reason=result.reason))
+        feedback = OwnerFeedback(id=uuid7(), organization_id=project.organization_id, project_id=project.id,
+                                 message_id=owner_row.id, artifact_version_id=version.id if version else None,
+                                 kind=result.feedback_kind, profile_key=target, summary=body[:300],
+                                 classifier_version=CLASSIFIER_VERSION, classification_reason=result.reason)
+        db.add(feedback)
+        _to_defect_board(db, project, feedback)
     member = BY_PROFILE[target]
     reply = _store(db, project, target, "representative", None,
                    _reply_text(result, member.title, bool(result.feedback_kind)))
@@ -993,6 +995,23 @@ def client_progress(db: Session, user: User, project_id: uuid.UUID) -> dict[str,
             "milestones": [], "arrive_in": "P6"}
 
 
+def _to_defect_board(db: Session, project: Project, row: OwnerFeedback) -> None:
+    """Client feedback that is a defect goes onto QA's defect board (Phase 3a), once."""
+    from app.qa.models import Defect
+    from app.qa.service import record_reported
+
+    if row.kind != "defect" or db.execute(select(Defect.item_id).where(
+            Defect.project_id == project.id, Defect.source["feedback"].astext == str(row.id))).first():
+        return
+    d = row.details or {}
+    severity = d.get("severity") if d.get("severity") in ("critical", "high", "medium", "low") else "medium"
+    record_reported(db, project, title=row.summary[:300], source={"feedback": str(row.id)},
+                    body={"actual": str(d.get("actual") or row.summary)[:20000],
+                          "expected": str(d.get("expected") or "")[:20000],
+                          "steps_to_reproduce": str(d.get("steps") or "")[:20000], "severity": severity,
+                          "reported_by": "the client"})
+
+
 def report_test_result(db: Session, user: User, project_id: uuid.UUID, *, steps: str, expected: str, actual: str,
                        severity: str, artifact_version_id: uuid.UUID | None) -> dict[str, Any]:
     project = _owner(db, user, project_id)
@@ -1010,6 +1029,7 @@ def report_test_result(db: Session, user: User, project_id: uuid.UUID, *, steps:
                         classification_reason="submitted through the test report form",
                         details={"steps": steps, "expected": expected, "actual": actual, "severity": severity})
     db.add(row)
+    _to_defect_board(db, project, row)
     _store(db, project, "qa_security", "representative", None, "Thank you. Your test report is with the QA team.")
     _audit(db, project, "portal.test_report", "human", user.id, {"severity": severity})
     db.commit()
@@ -1029,6 +1049,7 @@ def triage(db: Session, user: User, project_id: uuid.UUID, feedback_id: uuid.UUI
     previous = row.kind
     row.kind, row.status, row.profile_key = kind, status, FEEDBACK_ROUTES[kind]
     row.classification_reason = reason[:300]
+    _to_defect_board(db, project, row)
     _audit(db, project, "portal.feedback_triaged", "human", user.id,
            {"feedback": str(row.id), "from": previous, "to": kind, "status": status, "reason": reason[:300]})
     db.commit()

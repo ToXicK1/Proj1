@@ -46,6 +46,15 @@ DEFINITIONS: dict[str, dict[str, Any]] = {
             "query": {"type": "string", "description": "Words to look for"},
         }, "required": ["query"], "additionalProperties": False},
     },
+    "read_standard": {
+        "description": "Read the project's approved standards document for your role (area 'role') or for every "
+                       "step (area 'general'), 3000 characters at a time from an offset. Its rules are already in "
+                       "your instructions; read the document when you need the detail.",
+        "parameters": {"type": "object", "properties": {
+            "area": {"type": "string", "enum": ["role", "general"], "description": "Your role's standard, or general"},
+            "offset": {"type": "integer", "description": "Where to start reading (0 for the beginning)"},
+        }, "required": ["area"], "additionalProperties": False},
+    },
 }
 RUNNABLE = frozenset(DEFINITIONS)
 
@@ -147,6 +156,22 @@ def _execute(scope: ToolScope, name: str, raw_arguments: str) -> ToolResult:
                                           "description": project.description,
                                           "confirmed_brief": execution.config_snapshot.get("intake", [])}),
                           "read the project and its confirmed brief")
+    if name == "read_standard":  # only the step's own role's standard, or the general one
+        from app.standards.service import document_text
+
+        stage = scope.db.get(StageExecution, scope.stage_execution_id)
+        execution = scope.db.get(WorkflowExecution, stage.workflow_execution_id)
+        spec = {s["id"]: s for s in scope.db.get(WorkflowVersion, execution.workflow_version_id).spec_json["stages"]}
+        area = "general" if args.get("area") == "general" else spec.get(stage.stage_key, {}).get("profile")
+        if not area:
+            return ToolResult("refused", _bounded({"error": "This step has no role standard; read 'general'."}),
+                              "refused: no role for this step")
+        offset = args.get("offset", 0)
+        found = document_text(scope.db, execution.project_id, area, offset if isinstance(offset, int) else 0)
+        if not found.get("found"):
+            return ToolResult("ok", _bounded({"area": area, "found": False, "note": "No approved standard."}),
+                              f"no approved {area} standard")
+        return ToolResult("ok", _bounded(found), f"read the {area} standard from {found['offset']}")
     work = _upstream(scope)
     if name == "list_approved_work":
         listing = [{"stage": key, "name": item[0], "fields": sorted(item[1]),

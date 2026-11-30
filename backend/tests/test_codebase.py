@@ -153,6 +153,16 @@ def test_resolution_distinguishes_confirmed_unresolved_external_and_dynamic():
         ("tests/test_db.py", "app/db.py", "partial", "naming")]  # test_service already imports its source
 
 
+def test_a_plain_folder_does_not_hide_an_installed_package():
+    """Found on a real repository (KYA): `alembic/env.py` imports the alembic package; the folder has no __init__.py."""
+    r = analysis.Resolver(["alembic/env.py", "alembic/versions/001_initial.py", "app/__init__.py", "app/db.py"])
+    got = {e.spec: e.status for e in r.resolve("alembic/env.py", [
+        {"spec": "alembic", "level": 0, "names": ["context"], "line": 1},
+        {"spec": "app.db", "level": 0, "names": [], "line": 2},
+        {"spec": "app.missing", "level": 0, "names": [], "line": 3}])}
+    assert got == {"alembic": "external", "app.db": "confirmed", "app.missing": "unresolved"}
+
+
 def test_cycles_and_walks_are_safe():
     succ, pred = analysis.neighbours([("a", "b"), ("b", "c"), ("c", "a"), ("c", "d"), ("d", "d")])
     assert analysis.in_cycle("a", succ) and not analysis.in_cycle("d", succ)  # a self-reference is dropped
@@ -199,6 +209,13 @@ def test_index_graph_inspector_and_impact(managed, engine, git, repo):  # noqa: 
                                                   "tests/test_db.py"}
     whole = d.get(f"{base}/codebase/graph", params={"focus": "app/db.py", "transitive": True}).json()
     assert "tests/test_service.py" in {n["path"] for n in whole["nodes"]}
+    overview = d.get(f"{base}/codebase/graph").json()  # files with no relationship are left out of the overview
+    assert "README.md" not in {n["path"] for n in overview["nodes"]} and overview["unconnected_hidden"] >= 2
+    reexports = d.get(f"{base}/codebase/graph", params={"relations": ["re_exports"]}).json()
+    assert {n["path"] for n in reexports["nodes"]} == {"web/src/main.tsx", "web/src/api.ts"}  # only what they connect
+    assert {e["type"] for e in reexports["edges"]} == {"re_exports"}
+    everything = d.get(f"{base}/codebase/graph", params={"isolated": True}).json()
+    assert "README.md" in {n["path"] for n in everything["nodes"]} and everything["unconnected_hidden"] == 0
     ext = d.get(f"{base}/codebase/graph", params={"external": True, "types": ["entry"]}).json()
     assert {e["name"] for e in ext["external"]} == {"os", "fastapi", "react"}
 

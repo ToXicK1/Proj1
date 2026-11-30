@@ -13,7 +13,7 @@ const when = (iso: string) => new Date(iso).toLocaleString([], { weekday: "short
 
 export function todayCount(day: MyDayDto | null): number {
   if (!day) return 0;
-  return day.change_sets.length + day.packages.length + day.tickets.length + day.messages.length;
+  return day.change_sets.length + (day.defects?.length ?? 0) + day.packages.length + day.tickets.length + day.messages.length;
 }
 
 export function HomeToday({ day }: { day: MyDayDto }) {
@@ -29,6 +29,21 @@ export function HomeToday({ day }: { day: MyDayDto }) {
                   <span className="muted">{c.project} · {c.branch}{c.by_ai ? " · written by the Developer AI" : ""}</span>
                 </span>
                 <StatusPill label="In review" />
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+      {(day.defects?.length ?? 0) > 0 && (
+        <Panel title="Defects waiting on you" aside={<StatusPill label={`${day.defects.length}`} tone="pending" />}>
+          <ul className="rows">
+            {day.defects.map((d) => (
+              <li key={d.id} className="row-item">
+                <span className="row-main">
+                  <Link to={`${project(d.project_id)}/work/${d.for === "developer" ? "dev" : "qa"}?m=defects`}>{d.key} {d.title}</Link>
+                  <span className="muted">{d.project}{d.severity ? ` · ${d.severity}` : ""} · {d.for === "developer" ? "assigned to you" : "for QA"}</span>
+                </span>
+                <StatusPill label={d.state.replace(/_/g, " ")} tone="pending" />
               </li>
             ))}
           </ul>

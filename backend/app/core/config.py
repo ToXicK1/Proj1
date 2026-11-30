@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     sandbox_timeout_seconds: float = 200.0
 
     # Job queue and worker (RD-4)
+    require_project_standards: bool = True  # new projects need approved standards before AI work (app/standards)
     jobs_inline: bool = False  # tests only: the API runs queued jobs itself after the response
     job_lease_seconds: float = 300.0  # a worker that stops renewing for this long loses its job to another
     job_poll_seconds: float = 1.0

@@ -237,9 +237,11 @@ def tree(db: Session, user: User, project_id: uuid.UUID, branch: str) -> dict[st
 
 
 def graph(db: Session, user: User, project_id: uuid.UUID, branch: str, *, focus: str | None, depth: int,
-          transitive: bool, types: list[str], relations: list[str], external: bool) -> dict[str, Any]:
+          transitive: bool, types: list[str], relations: list[str], external: bool,
+          isolated: bool = False) -> dict[str, Any]:
     """The graph to draw: around a focused file (to a depth, or everything reachable), or the whole branch up to
-    MAX_NODES files (the most connected first)."""
+    MAX_NODES files (the most connected first). The whole-branch view leaves out files with no relationship at all
+    (docs, configuration, scripts) unless `isolated` is asked for; how many were left out is returned."""
     g, row = _graph(db, user, project_id, branch)
     limit = None if transitive else max(1, min(depth, 6))
     if focus:
@@ -247,6 +249,16 @@ def graph(db: Session, user: User, project_id: uuid.UUID, branch: str, *, focus:
         chosen = {focus, *analysis.reach(focus, g.succ, limit), *analysis.reach(focus, g.pred, limit)}
     else:
         chosen = set(g.by_path)
+    hidden = 0
+    if not focus and not isolated:
+        if relations:  # only what the chosen kinds of relationship connect
+            kept = [(g.files[d.source_file_id].relative_path, g.files[d.target_file_id].relative_path) for d in g.deps
+                    if d.relationship_type in relations and d.target_file_id and d.resolution_status in EDGE_STATUSES]
+            linked = {p for pair in kept for p in pair}
+        else:
+            linked = set(g.succ) | set(g.pred)
+        hidden = len(chosen - linked)
+        chosen &= linked
     if types:
         chosen = {p for p in chosen if g.by_path[p].file_type in types or p == focus}
     truncated = len(chosen) > MAX_NODES
@@ -274,6 +286,7 @@ def graph(db: Session, user: User, project_id: uuid.UUID, branch: str, *, focus:
                           "status": "external", "method": d.discovery_method})
     unique = {(e["source"], e["target"], e["type"]): e for e in edges}
     return {"index": status_out(row), "focus": focus, "truncated": truncated, "total_files": len(g.by_path),
+            "unconnected_hidden": hidden,
             "nodes": [node_out(g, g.by_path[p]) for p in sorted(chosen)],
             "external": [{"name": n, "uses": c} for n, c in sorted(ext_nodes.items())],
             "edges": list(unique.values())}

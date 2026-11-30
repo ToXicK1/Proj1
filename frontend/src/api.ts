@@ -556,6 +556,8 @@ export interface AccessDto {
 /** Home: what waits on a person across their projects (GET /api/v1/me/day). */
 export interface MyDayDto {
   change_sets: { project_id: string; project: string; id: string; number: number; title: string; branch: string; by_ai: boolean }[];
+  defects: { project_id: string; project: string; id: string; key: string; title: string; state: string;
+    severity: string | null; for: "developer" | "qa" }[];
   packages: { project_id: string; project: string; id: string; department: string; number: number; title: string }[];
   tickets: { project_id: string; project: string; id: string; number: number; title: string; kind: string;
     department: string; status: string; assigned_to_me: boolean }[];
@@ -842,5 +844,6 @@ export const api = {
       owner_user_id: ownerUserId ?? null,
       delivery_scope: deliveryScope ?? null,
     }),
-  projectKinds: () => request<{ items: { key: string; label: string }[]; default: string }>("GET", "/api/v1/project-kinds"),
+  projectKinds: () => request<{ items: { key: string; label: string; areas: string[] }[]; default: string;
+    require_standards?: boolean }>("GET", "/api/v1/project-kinds"),
 };

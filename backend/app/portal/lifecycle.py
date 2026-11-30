@@ -330,7 +330,7 @@ READS: dict[str, tuple[str, ...]] = {
 
 
 # Read-only tools every lead gets: look up the brief and approved earlier work on demand (Phase 6)
-LEAD_TOOLS = ("list_approved_work", "read_artifact", "read_project", "search_approved_work")
+LEAD_TOOLS = ("list_approved_work", "read_artifact", "read_project", "read_standard", "search_approved_work")
 
 
 def template_key(scope: str) -> str:
@@ -515,7 +515,7 @@ def provision(db: Session, user: User, organization_id: uuid.UUID, model_route: 
             continue
         current = agents.latest(db, organization_id, lead_key(stage)).version
         stale_code = stage.sandbox == "self" and "source_files" not in current.instructions
-        if stale_code or not current.tools:  # bring older teams up to date; edited instructions are kept otherwise
+        if stale_code or set(LEAD_TOOLS) - set(current.tools):  # bring older teams up to date; instructions kept
             agents.add_version(
                 db, user, organization_id=organization_id, key=lead_key(stage),
                 instructions=instructions if stale_code else current.instructions,
