@@ -857,3 +857,40 @@ Every path must be a file of the branch's index. Anything else, including `../`,
 - **Access:** QA records and runs. The PM and the project's Software Developers read. Administrators are refused (RD-31). The client is refused.
 - **Not in 3a:** automated runs and the test preview (3b), security scans (3c), performance, UAT, reports and sign-off (3d).
 
+## 2026-11-30 — Phase 3b: automated test runs against a preview, and the dependency fetch
+
+- **`aidlc.json`** at the repository root says how to start the app (`preview`: runtime python/node/static, start command, port, health path) and where the tests are (`tests`: unit, api, browser, postman), plus the lock files (`dependencies`). Every field is validated, and no path may leave the repository. Without the file, a root `index.html` is served as a static preview and the repository's pytest tests run as unit tests.
+- **An automated run** (QA only; `POST /qa/runs/automated`):
+  - binds every automated test case (one with an `automated_ref`) at its current version to one commit, then queues one executor job;
+  - the executor creates a fresh Docker network marked **internal**, with no route to the internet or the platform;
+  - on it, the **preview** (the app at that commit, reachable as `aut`) and the **test runner** each run read-only, with all capabilities dropped, no new privileges, CPU/memory/process limits, and the dependency cache mounted read-only;
+  - both containers and the network are removed afterwards, whatever happened.
+- **Test runner image** (`aidlc-testrunner`, 1.98 GB): pytest 9.2.0, Playwright 1.65.2 with Chromium's headless shell, pytest-playwright 0.10.0, Newman 6.2.3.
+  - Unit and API tests run through pytest. Browser tests run through Playwright, with traces and screenshots kept for failures. Postman collections run through Newman.
+  - Results come only from the tools' own reports (JUnit XML, Newman JSON). A suite that could not run says why.
+- **Recording:** the worker matches each reported test to its case through `automated_ref` (`file::name`; classes in between and parametrised variants count).
+  - A case whose test did not run is "not run", never passed.
+  - Tests that no case covers are listed as unlinked.
+  - Traces, screenshots, reports and the app's log become evidence in object storage, with their hashes. The executor has no storage keys, so they go through a size-capped `execution_artifacts` table and are deleted once stored.
+  - A job that failed (for example, dependencies not fetched) aborts the run with its reason.
+  - Automated runs are never edited by hand. A defect can be raised from a failed automated result.
+- **Dependency fetch** (your decision):
+  - the project's QA or Software Developers ask, giving a reason;
+  - only an administrator approves or declines (never the person who asked), from the project overview;
+  - only then does the one job with internet access run, installing exactly what the lock files pin: Python with every requirement `name==version` (hashes honoured), binary wheels only, `--no-deps`; Node with `npm ci --ignore-scripts`;
+  - it records every package with its hash, and runs use the cache only while the commit's lock files still match.
+- **Screens:**
+  - QA's Test Execution has "Run automated tests" (choose suites) and an automated-run report: suites, every reported test, unlinked tests, files, why a run could not test. Running runs update by themselves.
+  - "Test dependencies" lets the team ask for a fetch.
+  - Administrators approve or decline fetches on the project overview.
+- **Proved for real against Docker**, with a sample project:
+  - the fetch installed `idna 3.10` with its hash, and the unit test then used it offline;
+  - the API tests passed, including one proving the preview cannot reach the internet;
+  - the booking browser test passed against the live preview, and the deliberately failing one failed with its screenshot and trace kept;
+  - Newman recorded one pass and one 404 failure;
+  - no container or network was left behind.
+- **Fixed along the way:**
+  - the preview host was first named `app`; browsers force HTTPS on the `.app` domain, so it is now `aut`;
+  - Newman 6 takes `--color off`;
+  - Chromium's installer needs `libatomic1`.
+

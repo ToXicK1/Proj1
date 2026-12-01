@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { DependencyFetches } from "../workspace/QaAutomated";
 import { Link, useSearchParams } from "react-router-dom";
 import { PROFILES, TABS_FOR, type PortalTab } from "./roles";
 import { Avatar, EmptyState, IdentityTag, LiveIndicator, PageHeader, Panel, Skeleton, StatusPill, When } from "../components/ui";
@@ -837,6 +838,11 @@ export function ProjectPortal({ projectId }: { projectId: string }) {
         {tab === "Tickets" && <Tickets projectId={projectId} scope={scope} tick={tick} />}
         {tab === "Overview" && <Overview data={data} projectId={projectId} onChange={refresh} onBrief={() => setTab("Project brief")}
           onReview={(stage) => { setWanted(stage); setTab("Deliverables"); }} />}
+        {tab === "Overview" && scope?.kind === "admin" && (
+          <Panel title="Test dependency fetches" label="Test dependency fetches">
+            <DependencyFetches projectId={projectId} />
+          </Panel>
+        )}
         {tab === "Overview" && scope?.kind === "admin" && (
           <Panel title="Project standards" label="Project standards status">
             <Link className="button secondary" to={`/projects/${encodeURIComponent(projectId)}/standards`}>Review the project standards</Link>

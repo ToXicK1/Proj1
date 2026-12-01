@@ -12,10 +12,24 @@ export interface ResultDto {
   expected_result: string; preconditions: string; status: ResultStatus; steps: { actual: string; status: StepStatus }[];
   notes: string; executed_by: string | null; executed_at: string | null; evidence: EvidenceDto[];
 }
+export interface ReportedTest { suite: string; id: string; name: string; file: string; status: "passed" | "failed" | "error" | "skipped"; seconds: number; message: string }
+export interface SuiteReport { state: "ran" | "not_run" | "not_requested" | "none_declared"; exit_code?: number | null; timed_out?: boolean; reason?: string; output?: string }
+export interface AutomatedDto {
+  suites_requested: string[]; suites: Record<string, SuiteReport> | null; preview: { declared?: boolean; reachable?: boolean; waited_ms?: number } | null;
+  job_status: string | null; error: string | null; unlinked: string[] | null; locks: Record<string, string> | null;
+  image: string | null; limits: Record<string, unknown> | null; files_note: string | null; cases_bound: number; tests?: ReportedTest[];
+}
 export interface RunDto {
-  id: string; number: number; kind: string; title: string; status: "in_progress" | "completed" | "aborted";
-  commit_sha: string; commit_source: string; summary: Partial<Record<ResultStatus | "total", number>>;
+  id: string; number: number; kind: "manual" | "automated"; title: string; status: "in_progress" | "completed" | "aborted";
+  commit_sha: string; commit_source: string; summary: Partial<Record<ResultStatus | "total" | "tests", number>>;
   started_by: string | null; started_at: string | null; finished_at: string | null; results?: ResultDto[];
+  automated?: AutomatedDto; evidence?: EvidenceDto[];
+}
+export interface FetchDto {
+  id: string; number: number; status: "requested" | "queued" | "succeeded" | "failed" | "declined"; commit_sha: string;
+  commit_source: string; reason: string; requested_by: string | null; decided_by: string | null; decision_note: string;
+  locks: Record<string, string>; packages: { ecosystem: string; name: string; version: string; hash: string }[];
+  failure: string; created_at: string | null; finished_at: string | null;
 }
 export type DefectState = "new" | "triaged" | "assigned" | "in_progress" | "fixed" | "ready_for_retest" | "retesting" | "closed" | "reopened";
 export interface DefectDto {
@@ -44,6 +58,11 @@ export const qaApi = {
   evidence: (p: string, r: string, res: string, file: File) =>
     uploadFile<EvidenceDto>(`${base(p)}/runs/${id(r)}/results/${id(res)}/evidence?filename=${id(file.name)}`, file),
   evidenceUrl: (p: string, e: string) => `${base(p)}/evidence/${id(e)}`,
+  startAutomated: (p: string, body: { title: string; suites: string[] }) => request<RunDto>("POST", `${base(p)}/runs/automated`, body),
+  fetches: (p: string) => request<{ items: FetchDto[]; can_approve: boolean; can_request: boolean }>("GET", `${base(p)}/dependencies`),
+  requestFetch: (p: string, reason: string) => request<FetchDto>("POST", `${base(p)}/dependencies`, { reason }),
+  decideFetch: (p: string, f: string, approve: boolean, note: string) =>
+    request<FetchDto>("POST", `${base(p)}/dependencies/${id(f)}/decision`, { approve, note }),
   complete: (p: string, r: string) => request<RunDto>("POST", `${base(p)}/runs/${id(r)}/complete`),
   abort: (p: string, r: string) => request<RunDto>("POST", `${base(p)}/runs/${id(r)}/abort`),
   board: (p: string, mine = false) => request<BoardDto>("GET", `${base(p)}/defects${mine ? "?mine=true" : ""}`),

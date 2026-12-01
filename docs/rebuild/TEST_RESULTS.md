@@ -594,3 +594,39 @@ Frontend 10 unit tests and typecheck pass; browser tests 20 passed (one-organiza
   - `accounts.spec.ts` now creates its project through the administrator's form with the two required standards documents (Project management, Requirements). "Create project" is disabled until both are attached. The worker reads them, the AI drafts rules, the administrator approves each area on the Project standards page, and the project then continues as before.
   - `ide.spec.ts`, both tests. Their expectation was updated for the new "Project standards" link in the administrator's project sidebar.
 - **Not yet covered in the browser:** the QA screens (Test Execution, Defect Management, Developer "Defects & Rework"). Their end-to-end browser test is slice 3e.
+
+## 2026-12-01 — Phase 3b: automated runs against a preview; the dependency fetch
+
+- **Backend, full suite: 606 passed, 5 skipped, 0 failed.**
+  - **First attempts that did not count:**
+    - one run had a single test blocked by the Windows Application Control policy (lxml's DLL); the same test passed on rerun;
+    - one run could not start its embedded test database in time after a stack rebuild (415 setup errors, no test ran); the rerun is the result above.
+  - **New `tests/test_qa_automation.py`, 11 tests:**
+    - `aidlc.json` validated field by field;
+    - only exactly pinned requirements are fetched (ranges, `-e`, `-r`, other indexes and URLs refused);
+    - results read from a real pytest JUnit report (failures, skips, parametrised tests, classes) and from Newman reports;
+    - only allowed files come back from a run (no scripts, oversize files or links);
+    - the executor checks QA jobs again;
+    - container set-up checked through a recording Docker client: internal network, the `aut` alias, read-only roots, all capabilities dropped, no new privileges, read-only dependency cache, everything removed even when a start fails;
+    - the fetch alone has internet and a writable cache;
+    - the API and worker flow: per-case outcomes, unlinked tests, evidence attached to the right case (including a test whose name starts the same as another's), no hand edits, a defect from an automated failure;
+    - a run that could not test is aborted with its reason;
+    - fetches run only after an administrator approves (the team asks, nobody else decides, a declined request never runs; all audited).
+- **Frontend: 41 passed**; type check clean; production build succeeds.
+- **Real containers, sample project (executor code against Docker):**
+  - the fetch installed `idna 3.10` with its hash;
+  - unit tests passed using it, offline;
+  - the API tests passed, including one proving the preview has no internet;
+  - the browser test passed against the live preview; the deliberately failing one failed with its screenshot and trace;
+  - Newman recorded one pass and one 404 failure;
+  - no container or network was left.
+- **Integrated path on the test stack (API → executor → containers → worker):**
+  - a developer committed the sample app; a second developer reviewed and merged it;
+  - QA wrote 4 automated cases;
+  - run 1 was aborted with `dependencies_not_fetched` (every case "not run");
+  - QA asked for a fetch, the administrator approved, and it succeeded;
+  - run 2 completed: 7 tests reported; cases passed 2, failed 1, not run 1; 4 unlinked tests listed;
+  - the failed browser case carries its own screenshot and trace (after fixing a matching bug the stack run found), and the screenshot downloads;
+  - the limits recorded show the internal-only network.
+- **Browser tests, rebuilt test stack: 3 passed** (accounts, IDE).
+- **Not yet covered in the browser:** the QA screens. Their browser test is slice 3e.

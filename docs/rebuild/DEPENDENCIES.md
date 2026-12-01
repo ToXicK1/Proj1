@@ -32,6 +32,20 @@ to be added (open item).
 | `pypdf` | 7.1.0 | BSD-3-Clause | Reads the text of PDF standards documents in the worker | Pure Python, no dependencies. Encrypted or image-only PDFs are refused, not guessed at. |
 | `python-docx` | 1.2.0 | MIT | Reads the text of Word (.docx) standards documents in the worker | Brings `lxml` 6.2.1 (BSD-3-Clause) and `typing_extensions` (already present). |
 
+## Test-runner image: QA automated runs (Phase 3b, added 2026-11-30)
+
+Installed only in `aidlc-testrunner` (built from `infrastructure/docker/testrunner.Dockerfile`), never in the API, worker or web images. Each version was released more than two weeks before it was chosen.
+
+| Package | Version | Licence (SPDX) | Why | Notes |
+|---|---|---|---|---|
+| `pytest` | 9.2.0 (2026-10-27) | MIT | Runs the project's unit and API tests; JUnit XML reports | The platform's own backend keeps its own pytest version. |
+| `playwright` (Python) | 1.65.2 (2026-11-14) | Apache-2.0 | Browser tests against the preview | Only Chromium's headless shell is installed (`--only-shell`), downloaded when the image is built. Brings `greenlet` (MIT), `pyee` (MIT). |
+| `pytest-playwright` | 0.10.0 (2026-10-08) | Apache-2.0 | The `page` fixture, `--base-url`, traces and screenshots on failure | Brings `pytest-base-url` (MPL-2.0, unmodified, used as a library), `python-slugify` (MIT), `text-unidecode` (Artistic-1.0 / GPL-2.0+ dual; chosen under Artistic-1.0, unmodified). |
+| `newman` (npm, global) | 6.2.3 (2026-10-09) | Apache-2.0 | Runs Postman collections; JSON reports | Installed from the npm registry when the image is built. |
+| Debian `nodejs`, `npm`, `git`, `libatomic1` | bookworm packages | various (MIT, Artistic-2.0, GPL-2.0 for git used as a program) | Newman, the dependency fetch's `npm ci`, checking a commit out | System packages, run as separate programs. |
+
+**Licence notes needing review:** `pytest-base-url` is MPL-2.0 (file-level copyleft; we do not modify it). `text-unidecode` is dual-licensed Artistic-1.0 or GPL-2.0+; we use it under Artistic-1.0 as an unmodified transitive dependency inside a test image that is not distributed to customers. Flagged for your review per the licensing policy.
+
 ## Images
 
 | Image | Base | Contents | Notes |

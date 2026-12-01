@@ -16,6 +16,7 @@ import json
 import logging
 import os
 import pathlib
+import re
 import shutil
 import signal
 import socket
@@ -54,6 +55,7 @@ class Template:
 
 
 RUNNER_IMAGE = os.environ.get("AIDLC_RUNNER_IMAGE", "aidlc-runner:latest")
+TESTRUNNER_IMAGE = os.environ.get("AIDLC_TESTRUNNER_IMAGE", "aidlc-testrunner:latest")
 REPOS = pathlib.Path(os.environ.get("AIDLC_REPOS_DIR", "/repos"))  # only the executor mounts this
 _GIT = ("python", "/opt/runner/gitjob.py")
 TEMPLATES: dict[str, Template] = {
@@ -69,7 +71,22 @@ TEMPLATES: dict[str, Template] = {
     "git.log": Template(RUNNER_IMAGE, _GIT, 60, repo="read"),
     # Codebase Explorer: list a commit's files and parse imports, deterministically (Python ast, the TypeScript parser).
     "git.index": Template(RUNNER_IMAGE, _GIT, 300, work_mb=256, repo="read"),
+    # QA (Phase 3b): an automated run (the test runner, beside a preview of the app on a private internal network),
+    # and the administrator-approved dependency fetch, the only job with internet access.
+    "qa.automated": Template(TESTRUNNER_IMAGE, ("python", "/opt/runner/testjob.py"), 900, memory="2g", cpus=2.0,
+                             pids=512, work_mb=512, repo="read"),
+    "deps.fetch": Template(TESTRUNNER_IMAGE, ("python", "/opt/runner/depsjob.py"), 600, memory="1g", pids=512,
+                           work_mb=512, repo="read"),
 }
+# The app under test: started for one automated run, reachable only from that run's test runner.
+PREVIEW = Template(RUNNER_IMAGE, ("python", "/opt/runner/preview.py"), 900, memory="768m", pids=256, work_mb=512,
+                   repo="read")
+SHA40 = re.compile(r"^[0-9a-f]{40}$")
+QA_SUITES = ("unit", "api", "browser", "postman")
+ARTIFACT_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".zip": "application/zip",
+                  ".xml": "application/xml", ".json": "application/json", ".txt": "text/plain", ".log": "text/plain",
+                  ".webm": "video/webm"}
+ARTIFACT_FILE_MAX, ARTIFACT_TOTAL_MAX, ARTIFACT_COUNT_MAX = 10_000_000, 25_000_000, 200
 
 
 def validate(kind: str, payload: dict[str, Any]) -> str | None:
@@ -85,6 +102,12 @@ def validate(kind: str, payload: dict[str, Any]) -> str | None:
             return "each file needs a path and text content"
         if len(json.dumps(payload)) > 3_000_000:
             return "the job is too large"
+    if kind in ("qa.automated", "deps.fetch"):
+        if set(payload) - {"commit", "suites"} or not SHA40.match(str(payload.get("commit") or "")):
+            return "a QA job takes one commit"
+        suites = payload.get("suites", [])
+        if not isinstance(suites, list) or set(suites) - set(QA_SUITES):
+            return "unknown test suites"
     if kind.startswith("git."):
         if "repo" in payload or "path" in payload:
             return "a git job cannot name a repository or a path on the host"
@@ -265,6 +288,11 @@ def process(factory: sessionmaker[Session], client: Any, job_id: uuid.UUID) -> N
     limits = {"memory": template.memory, "cpus": template.cpus, "pids": template.pids, "network": "none",
               "timeout_seconds": template.timeout_seconds, "read_only_root": True}
     project_dir = REPOS / str(project_id) if template.repo != "none" else None  # from the job's row, never its input
+    if kind in ("qa.automated", "deps.fetch"):
+        from app.execution import qa_jobs
+
+        qa_jobs.process(factory, client, job_id, kind, payload, project_id, template, limits, project_dir)
+        return
     try:
         with ProjectLock(factory, project_id, template.repo == "write"):
             code, output, result, timed_out = run_container(client, template, {"kind": kind, **payload}, str(job_id),

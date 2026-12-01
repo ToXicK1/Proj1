@@ -53,6 +53,9 @@ class TestRun(Base):
     commit_sha: Mapped[str] = mapped_column(String(40), nullable=False)  # the build under test
     commit_source: Mapped[str] = mapped_column(String(80), nullable=False)  # "main", "change set #3"
     summary: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)  # counts, computed at completion
+    # Automated runs (3b): the executor job, and every test it ran as reported (linked to a case or not).
+    execution_job_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("execution_jobs.id"), nullable=True)
+    report: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     started_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"), nullable=False)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -85,16 +88,18 @@ class TestEvidence(Base):
 
     __tablename__ = "qa_evidence"
     __test__ = False
+    __table_args__ = (CheckConstraint("result_id is not null or run_id is not null", name="belongs"),)
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
     project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id"), nullable=False, index=True)
-    result_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("qa_results.id"), nullable=False, index=True)
+    result_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("qa_results.id"), nullable=True, index=True)
+    run_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("qa_runs.id"), nullable=True, index=True)
     stored_object_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("stored_objects.id"), nullable=False)
     filename: Mapped[str] = mapped_column(String(200), nullable=False)
     content_type: Mapped[str] = mapped_column(String(120), nullable=False)
     size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
     sha256: Mapped[str] = mapped_column(String(64), nullable=False)
-    uploaded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"), nullable=False)
+    uploaded_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
@@ -133,3 +138,39 @@ class DefectEvent(Base):
     note: Mapped[str] = mapped_column(String(2000), nullable=False, default="")
     sha: Mapped[str] = mapped_column(String(40), nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+FETCH_STATUS = ("requested", "queued", "succeeded", "failed", "declined")
+
+
+class DependencyFetch(Base):
+    """The one way a project's dependencies reach the offline preview and test runs (3b). Someone on the team asks;
+    an administrator approves; only then does an executor job, the only one with internet access, install exactly
+    what the lock files pin (binary wheels only, no install scripts) into the project's cache, recording every
+    package and its hash. Runs use the cache only while the commit's lock files match the ones fetched."""
+
+    __tablename__ = "qa_dependency_fetches"
+    __table_args__ = (
+        UniqueConstraint("project_id", "number", name="uq_qa_fetch_number"),
+        CheckConstraint(f"status in {FETCH_STATUS}", name="status_valid"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    organization_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("organizations.id"), nullable=False)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id"), nullable=False, index=True)
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="requested")
+    commit_sha: Mapped[str] = mapped_column(String(40), nullable=False)
+    commit_source: Mapped[str] = mapped_column(String(80), nullable=False)
+    reason: Mapped[str] = mapped_column(String(1000), nullable=False, default="")
+    requested_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"), nullable=False)
+    decided_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("users.id"), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decision_note: Mapped[str] = mapped_column(String(1000), nullable=False, default="")
+    execution_job_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("execution_jobs.id"), nullable=True)
+    locks: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)  # {"python": sha256, "node": sha256}
+    packages: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)  # [{ecosystem, name, version, hash}]
+    failure: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+

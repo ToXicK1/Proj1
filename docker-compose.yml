@@ -91,11 +91,14 @@ services:
     environment:
       AIDLC_DATABASE_URL: postgresql+pg8000://aidlc:aidlc@db:5432/aidlc
       AIDLC_RUNNER_IMAGE: aidlc-runner:latest
+      AIDLC_TESTRUNNER_IMAGE: aidlc-testrunner:latest
     depends_on:
       api:
         condition: service_started  # the API applies migrations first
       runner:
         condition: service_completed_successfully  # the job image exists before any job runs
+      testrunner:
+        condition: service_completed_successfully
     command: ["python", "-m", "app.execution.executor"]
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
@@ -108,6 +111,17 @@ services:
       context: .
       dockerfile: infrastructure/docker/runner.Dockerfile
     image: aidlc-runner:latest
+    network_mode: none
+    entrypoint: ["true"]
+    restart: "no"
+
+  # Builds the image QA's automated runs and dependency fetches run in (Phase 3b), then exits. Only the executor starts
+  # containers from it.
+  testrunner:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/testrunner.Dockerfile
+    image: aidlc-testrunner:latest
     network_mode: none
     entrypoint: ["true"]
     restart: "no"

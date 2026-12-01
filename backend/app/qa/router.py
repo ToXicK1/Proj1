@@ -3,11 +3,12 @@
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth.deps import CsrfCaller, CurrentCaller, DbSession
-from app.qa import service
+from app.jobs.api import queue
+from app.qa import automation, service
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/qa", tags=["qa"])
 
@@ -58,6 +59,59 @@ def runs(project_id: uuid.UUID, caller: CurrentCaller, db: DbSession) -> dict:
 def start_run(project_id: uuid.UUID, body: RunIn, caller: CsrfCaller, db: DbSession) -> dict:
     return service.start_run(db, caller.user, project_id, title=body.title, suite_id=body.suite_id,
                              case_ids=body.case_ids, change_set_id=body.change_set_id)
+
+
+class AutomatedIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(default="", max_length=200)
+    suites: list[str] = Field(default_factory=list, max_length=4)
+    change_set_id: uuid.UUID | None = None
+
+
+class FetchIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(min_length=1, max_length=1000)
+    change_set_id: uuid.UUID | None = None
+
+
+class DecisionIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    approve: bool
+    note: str = Field(default="", max_length=1000)
+
+
+@router.post("/runs/automated", status_code=201)
+def start_automated(project_id: uuid.UUID, body: AutomatedIn, request: Request, tasks: BackgroundTasks,
+                    caller: CsrfCaller, db: DbSession) -> dict:
+    """The executor runs the project's suites against a preview of the app; the worker records the reports."""
+    out, run_id = automation.start(db, caller.user, project_id, title=body.title, suites=body.suites,
+                                   change_set_id=body.change_set_id)
+    queue(request, tasks, db, "qa.collect_run", {"run_id": str(run_id)}, dedupe_key=f"qa-run:{run_id}",
+          project_id=project_id)
+    return out
+
+
+@router.get("/dependencies")
+def fetches(project_id: uuid.UUID, caller: CurrentCaller, db: DbSession) -> dict:
+    return automation.list_fetches(db, caller.user, project_id)
+
+
+@router.post("/dependencies", status_code=201)
+def request_fetch(project_id: uuid.UUID, body: FetchIn, caller: CsrfCaller, db: DbSession) -> dict:
+    return automation.request_fetch(db, caller.user, project_id, reason=body.reason,
+                                    change_set_id=body.change_set_id)
+
+
+@router.post("/dependencies/{fetch_id}/decision")
+def decide_fetch(project_id: uuid.UUID, fetch_id: uuid.UUID, body: DecisionIn, request: Request,
+                 tasks: BackgroundTasks, caller: CsrfCaller, db: DbSession) -> dict:
+    """An administrator approves (the one job with internet access then runs) or declines."""
+    out, queued = automation.decide_fetch(db, caller.user, project_id, fetch_id, approve=body.approve,
+                                          note=body.note)
+    if queued:
+        queue(request, tasks, db, "qa.collect_fetch", {"fetch_id": str(queued)}, dedupe_key=f"qa-fetch:{queued}",
+              project_id=project_id)
+    return out
 
 
 @router.get("/runs/{run_id}")

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError } from "../api";
 import { EmptyState, Skeleton, StatusPill, type Tone } from "../components/ui";
 import { type ItemDto, workApi } from "./workApi";
+import { AutomatedReport, DependencyFetches, StartAutomated } from "./QaAutomated";
 import { type ResultDto, type ResultStatus, type RunDto, type StepStatus, allowedResults, qaApi } from "./qaApi";
 
 // Test Execution (Phase 3a): a run binds exact case versions to one commit; each step records what was actually seen;
@@ -112,7 +113,10 @@ function ResultEditor({ projectId, run, result, editable, canReport, onSaved }: 
         <StatusPill label={RESULT[result.status][0]} tone={RESULT[result.status][1]} />
       </header>
       {result.preconditions && <p className="small"><strong>Before you start:</strong> {result.preconditions}</p>}
-      <ol className="qa-steps">
+      {run.kind === "automated" && (
+        <p className="small"><strong>Automated:</strong> <span className="pre">{result.notes}</span></p>
+      )}
+      {run.kind !== "automated" && <ol className="qa-steps">
         {result.case_steps.map((s, i) => (
           <li key={i}>
             <p><strong>{s.action}</strong>{s.expected && <span className="muted"> · expected: {s.expected}</span>}</p>
@@ -130,7 +134,7 @@ function ResultEditor({ projectId, run, result, editable, canReport, onSaved }: 
             )}
           </li>
         ))}
-      </ol>
+      </ol>}
       {result.expected_result && <p className="small"><strong>Expected overall:</strong> {result.expected_result}</p>}
       {editable ? (
         <div className="stack-sm">
@@ -149,7 +153,7 @@ function ResultEditor({ projectId, run, result, editable, canReport, onSaved }: 
             </label>
           </span>
         </div>
-      ) : result.notes && <p className="small">{result.notes}</p>}
+      ) : run.kind !== "automated" && result.notes && <p className="small">{result.notes}</p>}
       {result.evidence.length > 0 && (
         <ul className="list small" aria-label={`Evidence of ${result.case_key}`}>
           {result.evidence.map((e) => <li key={e.id}><a href={qaApi.evidenceUrl(projectId, e.id)}>{e.filename}</a>
@@ -169,9 +173,17 @@ function RunDetail({ projectId, runId, canRun, onChange }: { projectId: string; 
   const [run, setRun] = useState<RunDto | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { qaApi.run(projectId, runId).then(setRun).catch((e) => setError(problem(e))); }, [projectId, runId]);
+  const waiting = run?.kind === "automated" && run.status === "in_progress";
+  useEffect(() => {  // an automated run finishes in the executor; check back until its reports are in
+    if (!waiting) return undefined;
+    const t = window.setInterval(() => {
+      void qaApi.run(projectId, runId).then((r) => { setRun(r); if (r.status !== "in_progress") onChange(); }).catch(() => undefined);
+    }, 4000);
+    return () => window.clearInterval(t);
+  }, [waiting, projectId, runId, onChange]);
   if (error) return <p role="alert" className="error">{error}</p>;
   if (!run) return <Skeleton />;
-  const editable = canRun && run.status === "in_progress";
+  const editable = canRun && run.status === "in_progress" && run.kind === "manual";
   const finish = async (abort: boolean) => {
     setError(null);
     try { setRun(await (abort ? qaApi.abort : qaApi.complete)(projectId, run.id)); onChange(); } catch (e) { setError(problem(e)); }
@@ -186,6 +198,7 @@ function RunDetail({ projectId, runId, canRun, onChange }: { projectId: string; 
         <StatusPill label={RUN[run.status][0]} tone={RUN[run.status][1]} />
       </header>
       {run.status !== "in_progress" && <p className="small"><RunSummary run={run} /> · this run is finished and no longer changes.</p>}
+      {run.kind === "automated" && <AutomatedReport projectId={projectId} run={run} />}
       {run.results?.map((r) => <ResultEditor key={r.id} projectId={projectId} run={run} result={r} editable={editable} canReport={canRun} onSaved={setRun} />)}
       {editable && (
         <span className="actions">
@@ -200,7 +213,7 @@ function RunDetail({ projectId, runId, canRun, onChange }: { projectId: string; 
 export function QaRuns({ projectId, canRun }: { projectId: string; canRun: boolean }) {
   const [runs, setRuns] = useState<RunDto[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const [starting, setStarting] = useState(false);
+  const [starting, setStarting] = useState<"manual" | "automated" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(() => { qaApi.runs(projectId).then((r) => setRuns(r.items)).catch((e) => setError(problem(e))); }, [projectId]);
   useEffect(load, [load]);
@@ -209,22 +222,30 @@ export function QaRuns({ projectId, canRun }: { projectId: string; canRun: boole
   return (
     <div className="qa-layout">
       <aside className="stack-sm" aria-label="Test runs">
-        {canRun && <button type="button" onClick={() => { setStarting(true); setOpen(null); }}>New run</button>}
+        {canRun && <span className="actions">
+          <button type="button" onClick={() => { setStarting("manual"); setOpen(null); }}>New manual run</button>
+          <button type="button" className="secondary" onClick={() => { setStarting("automated"); setOpen(null); }}>Run automated tests</button>
+        </span>}
         {runs.length === 0 && <EmptyState title="No test runs yet.">{canRun ? "Start one from a suite or a few cases." : "QA's runs appear here."}</EmptyState>}
         <ul className="list">
           {runs.map((r) => (
             <li key={r.id}>
-              <button type="button" className={`link-button${open === r.id ? " active" : ""}`} onClick={() => { setOpen(r.id); setStarting(false); }}>
-                Run {r.number}: {r.title}</button>
+              <button type="button" className={`link-button${open === r.id ? " active" : ""}`} onClick={() => { setOpen(r.id); setStarting(null); }}>
+                Run {r.number}: {r.title}{r.kind === "automated" ? " (automated)" : ""}</button>
               <div><StatusPill label={RUN[r.status][0]} tone={RUN[r.status][1]} /> <RunSummary run={r} /></div>
             </li>
           ))}
         </ul>
       </aside>
       <div>
-        {starting && <StartRun projectId={projectId} onStarted={(r) => { setStarting(false); setOpen(r.id); load(); }} />}
+        {starting === "manual" && <StartRun projectId={projectId} onStarted={(r) => { setStarting(null); setOpen(r.id); load(); }} />}
+        {starting === "automated" && <StartAutomated projectId={projectId} onStarted={(r) => { setStarting(null); setOpen(r.id); load(); }} />}
         {open && !starting && <RunDetail key={open} projectId={projectId} runId={open} canRun={canRun} onChange={load} />}
         {!open && !starting && runs.length > 0 && <p className="muted">Choose a run to see its results.</p>}
+        <details className="qa-deps">
+          <summary>Test dependencies</summary>
+          <DependencyFetches projectId={projectId} />
+        </details>
       </div>
     </div>
   );

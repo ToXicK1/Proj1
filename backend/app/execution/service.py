@@ -18,7 +18,8 @@ from app.core.db import uuid7
 from app.core.errors import AppError, not_found
 from app.execution.models import ExecutionJob
 
-KINDS = ("checks", "git.init", "git.commit", "git.read", "git.diff", "git.log", "git.merge", "git.index")
+KINDS = ("checks", "git.init", "git.commit", "git.read", "git.diff", "git.log", "git.merge", "git.index", "qa.automated",
+         "deps.fetch")
 DONE = ("succeeded", "failed", "timed_out", "rejected", "error")
 
 

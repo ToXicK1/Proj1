@@ -11,7 +11,7 @@ from app.collab.models import TeamMessage, Ticket, TicketComment  # noqa: F401
 from app.core.db import Base
 from app.devai.models import DeveloperAiRun  # noqa: F401
 from app.events.service import WorkspaceEvent  # noqa: F401
-from app.execution.models import ExecutionJob  # noqa: F401
+from app.execution.models import ExecutionArtifact, ExecutionJob  # noqa: F401
 from app.hooks.models import HookDefinition, HookExecution, HookVersion  # noqa: F401
 from app.jobs.models import Job  # noqa: F401
 from app.notifications.models import EmailOutbox, Notification  # noqa: F401
@@ -34,7 +34,7 @@ from app.providers.models import (  # noqa: F401
     TokenUsage,
     ToolExecution,
 )
-from app.qa.models import Defect, DefectEvent, TestEvidence, TestResult, TestRun  # noqa: F401
+from app.qa.models import Defect, DefectEvent, DependencyFetch, TestEvidence, TestResult, TestRun  # noqa: F401
 from app.repos.models import ChangeSet, Repository  # noqa: F401
 from app.rules.models import ChangeProposal, ProjectTeam, Rule, RuleVersion, Team  # noqa: F401
 from app.sensors.models import RiskAcceptance, SensorEvidence, SensorExecution  # noqa: F401

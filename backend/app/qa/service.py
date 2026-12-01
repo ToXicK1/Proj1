@@ -183,6 +183,8 @@ def _open_run(db: Session, user: User, project_id: uuid.UUID, run_id: uuid.UUID)
     project, _ = _readable(db, user, project_id)
     _require_qa(db, user, project)
     run = _run(db, project, run_id)
+    if run.kind == "automated":
+        raise AppError(409, "automated_run", "An automated run records what its tests report; nobody edits it")
     if run.status != "in_progress":
         raise AppError(409, "run_finished", "This run is finished; its results no longer change")
     return project, run
@@ -292,6 +294,13 @@ def run_out(db: Session, run: TestRun, *, full: bool = False) -> dict[str, Any]:
         "started_at": run.started_at.isoformat() if run.started_at else None,
         "finished_at": run.finished_at.isoformat() if run.finished_at else None,
     }
+    if run.kind == "automated":
+        r = run.report or {}
+        out["automated"] = {k: r.get(k) for k in ("suites_requested", "suites", "preview", "job_status", "error",
+                                                  "unlinked", "locks", "image", "limits", "files_note")}
+        out["automated"]["cases_bound"] = len(r.get("cases") or [])
+        if full:
+            out["automated"]["tests"] = r.get("tests") or []
     if full:
         results = db.execute(select(TestResult).where(TestResult.run_id == run.id)
                              .order_by(TestResult.position)).scalars().all()
@@ -300,6 +309,8 @@ def run_out(db: Session, run: TestRun, *, full: bool = False) -> dict[str, Any]:
         for e in db.execute(select(TestEvidence).where(TestEvidence.result_id.in_([r.id for r in results]))
                             .order_by(TestEvidence.created_at)).scalars():
             files.setdefault(e.result_id, []).append(_evidence_out(e))
+        out["evidence"] = [_evidence_out(e) for e in db.execute(select(TestEvidence).where(
+            TestEvidence.run_id == run.id, TestEvidence.result_id.is_(None)).order_by(TestEvidence.created_at)).scalars()]
         out["results"] = []
         for r in results:
             item, version = db.get(WorkItem, r.case_item_id), db.get(WorkItemVersion, r.case_version_id)
