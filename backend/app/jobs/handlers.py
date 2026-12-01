@@ -88,6 +88,13 @@ def _qa_collect_run(ctx: JobContext) -> None:
     automation.collect(ctx.factory, ctx.settings, uuid.UUID(ctx.payload["run_id"]), finish=ctx.finish_in)
 
 
+def _qa_generate_cases(ctx: JobContext) -> None:
+    from app.qa import generation
+
+    generation.run(ctx.factory, ctx.settings, ctx.transport, uuid.UUID(ctx.payload["generation_id"]),
+                   finish=ctx.finish_in)
+
+
 def _qa_collect_fetch(ctx: JobContext) -> None:
     from app.qa import automation
 
@@ -105,6 +112,7 @@ HANDLERS: dict[str, Handler] = {
     "standards.read": _standards_read,
     "qa.collect_run": _qa_collect_run,
     "qa.collect_fetch": _qa_collect_fetch,
+    "qa.generate_cases": _qa_generate_cases,
     "codebase.index": _codebase_index,
     "developer_ai.run": _developer_ai,
     "work.meeting_analysis": _meeting_analysis,

@@ -141,8 +141,9 @@ def _cases(db: Session, project: Project, suite: WorkItem | None, case_ids: list
     for item in items:
         if item.kind != "test_case" or item.status == "archived":
             raise AppError(422, "not_a_case", f"{item.key} is not an active test case")
-        if item.provenance in work.NEEDS_CONFIRMING:
-            raise AppError(409, "case_unconfirmed", f"{item.key} is an unconfirmed suggestion: confirm it first")
+    from app.qa import review
+
+    review.require_runnable(db, project.id, items)  # AI drafts and BA proposals run only once QA approved them
     return items
 
 

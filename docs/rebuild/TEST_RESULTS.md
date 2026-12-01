@@ -630,3 +630,40 @@ Frontend 10 unit tests and typecheck pass; browser tests 20 passed (one-organiza
   - the limits recorded show the internal-only network.
 - **Browser tests, rebuilt test stack: 3 passed** (accounts, IDE).
 - **Not yet covered in the browser:** the QA screens. Their browser test is slice 3e.
+
+## 2026-12-01 — QA Test Workbench; BA-to-QA handoff and the Test Case Generation agent (RD-33)
+
+- **Backend, full suite: 613 passed, 5 skipped, 0 failed.**
+  - **Earlier attempts that did not count:**
+    - after a Windows restart, the embedded test database started too slowly twice (over 400 setup errors, no test ran); the rerun is the result;
+    - two expected-count tests then failed because a new agent was added on purpose (`qa-test-designer`): the AI team setup creates one more agent, and this agent is deliberately given no read tools (its material is handed to it). Both tests were updated, and the two files passed in full (34 tests).
+  - **`tests/test_qa_workbench.py`, 2 tests:** pass rate and coverage computed honestly (cases never run not counted); coverage of *approved* requirements only (unapproved BA work stays the BA's); the library's links and last results; QA, the PM and developers read, administrators and the client are refused.
+  - **`tests/test_qa_generation.py`, 5 tests** (the model's replies scripted per phase; what the model was given is checked):
+    - **analysis:** kept per requirement; ambiguous, incomplete and contradictory ones named; a requirement the model skipped is marked "not analysed";
+    - **cases:** validated; duplicates of existing cases or within the reply dropped (by title or steps); unknown requirements and categories not asked for dropped; actions and expected results paired; completeness measured;
+    - **the whole workflow:**
+      - the BA approves; the handoff reaches QA and the agent runs by itself;
+      - unclear requirements are held, with AI questions on them and the BA notified;
+      - drafts are saved as AI drafts with provenance (generation, BRD version, requirement version, agent and agent version) and never run;
+      - the BA cannot approve; QA approves one (version-bound) and edits another (reviewed); both enter a suite and a run; an edit after approval leaves it QA's own reviewed case;
+      - metrics; audit events;
+    - **revisions, BA proposals and permissions:** a revision is a new draft linked to the old case; rejection needs a reason and keeps the history; the BA suggests a scenario, sees QA's decision and nothing else, and never approves; only QA generates, developers read, administrators are refused;
+    - **a new BRD version:** the impact report lists new, modified (with the fields that changed) and removed requirements, and the cases to re-check; only new and modified requirements are sent for drafts; the approved case is unchanged and still approved; QA is notified.
+  - `tests/test_qa.py`: the refusal code for a case that is not approved is now `case_not_approved`.
+- **Frontend: 44 passed** (14 files), including case states, run and approve rules, and library filters. Type check clean; production build succeeds.
+- **Live, end to end with the local model** (Ollama `qwen3-vl:4b-instruct`, through the platform's OpenAI-compatible adapter; the test stack rebuilt each time; driven through the API). The same BRD each run: four requirements (one clear, one ambiguous, one incomplete, one contradictory), then a second BRD version.
+
+| Run | Ambiguous | Incomplete | Contradictory | Drafts | Completeness | Duplicate rate | Traceability | Impact report |
+|---|---|---|---|---|---|---|---|---|
+| 1 | caught, question posted | caught, question posted | **missed** (drafted for it) | 4 | 0% | 12.5% | 100% | correct |
+| 2 (analysis instruction fixed) | caught | caught | caught | 3 | 0% | 22.2% | 100% | correct |
+| 3 (steps and results asked as two lists) | caught | caught | caught | 2 | **100%** | 20% | 100% | correct |
+
+  - **Every run:** the handoff was sent; one case was approved and ran in a suite run; one was rejected; the impact report listed the modified requirements (with "acceptance_criteria" and the title as changed fields), the removed requirement and the case to re-check; new drafts were made for the changed requirements.
+  - **Two weaknesses of the small model the runs found, both fixed in the instructions:**
+    - it missed a requirement contradicting itself; the analysis now checks the description and criteria against each other;
+    - it wrote expected results as separate steps; it is now asked for the actions and their results as two parallel lists, which the platform pairs.
+  - **Reviewer acceptance (50%) reflects the scripted decisions** in the run, not a judgement of quality.
+  - **Environment:** Docker has 3.6 GB here; with the main stack, the test stack and the local model running together, Docker restarted the API briefly during runs (the scripts waited and carried on).
+- **Browser tests, rebuilt test stack: 3 passed** (accounts, IDE).
+- **Screenshots** (test stack, live data): the Workbench dashboard, the library with states and provenance, a generation's analysis and questions to the BA, the BA's requirement carrying the AI's question, and the BA's Test scenarios module.

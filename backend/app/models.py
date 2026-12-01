@@ -34,7 +34,15 @@ from app.providers.models import (  # noqa: F401
     TokenUsage,
     ToolExecution,
 )
-from app.qa.models import Defect, DefectEvent, DependencyFetch, TestEvidence, TestResult, TestRun  # noqa: F401
+from app.qa.models import (  # noqa: F401
+    Defect,
+    DefectEvent,
+    DependencyFetch,
+    TestEvidence,
+    TestGeneration,
+    TestResult,
+    TestRun,
+)
 from app.repos.models import ChangeSet, Repository  # noqa: F401
 from app.rules.models import ChangeProposal, ProjectTeam, Rule, RuleVersion, Team  # noqa: F401
 from app.sensors.models import RiskAcceptance, SensorEvidence, SensorExecution  # noqa: F401

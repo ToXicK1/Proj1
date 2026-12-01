@@ -46,9 +46,63 @@ export interface BoardDto {
 }
 export interface MoveIn { to: DefectState; note?: string; assignee?: string; change_set_id?: string; result_id?: string }
 
+export interface DashboardDto {
+  runs: { id: string; number: number; kind: "manual" | "automated"; title: string; status: string; commit_sha: string;
+    commit_source: string; summary: RunDto["summary"]; pass_rate: number | null; finished_at: string | null }[];
+  running: { id: string; number: number; kind: string; title: string }[];
+  defects: { open: number; by_state: Partial<Record<DefectState, number>>; by_severity: Record<string, number> };
+  cases: { total: number; automated: number; never_run: number };
+  coverage: { requirements: number; passing: number; failing: number; not_run: number; not_covered: number;
+    items: { id: string; key: string; title: string; kind: string; cases: number; state: "passing" | "failing" | "not_run" | "not_covered" }[] };
+}
+export interface LibraryCase {
+  id: string; key: string; title: string; provenance: string; version: number; test_type: string | null; priority: string | null;
+  automation: "manual" | "automated"; automated_ref: string | null; steps: number; state: CaseState; scenario: string | null;
+  provenance_detail: { created_by?: string | null; agent?: string | null; generation?: number; brd_version?: number; requirement?: string;
+    requirement_version?: number; models?: string[]; agent_version_id?: string; revision_of?: string; proposed_by?: string; trigger?: string };
+  requirements: { id: string; key: string; title: string; link_id: string }[];
+  last: { status: ResultStatus; run: number; kind: string; commit_sha: string } | null;
+}
+export type CaseState = "ai_draft" | "ba_proposal" | "reviewed" | "approved" | "rejected" | "draft";
+export interface GenerationMetrics {
+  generated: number; ai_draft: number; ba_proposal: number; reviewed: number; approved: number; rejected: number; draft: number;
+  acceptance_rate: number | null; edited_before_acceptance: number; duplicate_rate: number | null; completeness: number | null;
+  traceability: number | null; requirement_coverage: number | null;
+}
+export interface AnalysisEntry { requirement: string; clarity: "clear" | "ambiguous" | "incomplete" | "contradictory"; testable: boolean; issues: string[]; questions: string[]; dependencies: string[]; not_analysed?: boolean }
+export interface GenerationDto {
+  id: string; number: number; trigger: "ba_approval" | "on_demand" | "revision" | "impact";
+  status: "pending" | "analysing" | "generating" | "completed" | "failed";
+  params: { package?: number; requirements?: string[]; categories?: string[]; case?: string; comment?: string; from_package?: number };
+  requested_by: string | null; agent: string; agent_version_id: string | null; runs: number; failure: string;
+  created_at: string | null; finished_at: string | null; summary: { drafted: number; held: number; questions: number };
+  analysis?: AnalysisEntry[]; metrics?: GenerationMetrics;
+  report?: {
+    package?: number; drafted?: { key: string; title: string; requirement: string; scenario: string | null; complete: boolean }[];
+    dropped?: Record<string, number>; duplicates?: { title: string; requirement: string; duplicate_of: string }[];
+    gaps?: string[]; under_covered?: string[]; held_for_clarification?: string[]; questions_posted?: number; analysed?: number;
+    impact?: { new: { key: string; title: string }[]; modified: { key: string; title: string; from_version: number; to_version: number; changed: string[] }[];
+      removed: { key: string; title: string }[]; affected_cases: { case: string; title: string; requirement: string; reason: string }[] };
+  };
+}
+export interface GenerationsDto {
+  items: GenerationDto[]; categories: string[]; metrics: GenerationMetrics; can_generate: boolean;
+  packages: { id: string; number: number; title: string; decided_at: string | null; requirements: { id: string; key: string; title: string; kind: string }[] }[];
+}
+export interface LibraryDto { cases: LibraryCase[]; requirements: { id: string; key: string; title: string; kind: string }[]; can_edit: boolean }
+
 const base = (p: string) => `/api/v1/projects/${encodeURIComponent(p)}/qa`;
 const id = encodeURIComponent;
 export const qaApi = {
+  generations: (p: string) => request<GenerationsDto>("GET", `${base(p)}/generations`),
+  generation: (p: string, g: string) => request<GenerationDto>("GET", `${base(p)}/generations/${id(g)}`),
+  generate: (p: string, body: { package_id?: string; requirement_ids: string[]; categories: string[] }) =>
+    request<GenerationDto>("POST", `${base(p)}/generations`, body),
+  approveCases: (p: string, caseIds: string[], note = "") => request("POST", `${base(p)}/cases/approve`, { case_ids: caseIds, note }),
+  rejectCase: (p: string, c: string, reason: string) => request("POST", `${base(p)}/cases/${id(c)}/reject`, { reason }),
+  reviseCase: (p: string, c: string, comment: string) => request<GenerationDto>("POST", `${base(p)}/cases/${id(c)}/revise`, { comment }),
+  dashboard: (p: string) => request<DashboardDto>("GET", `${base(p)}/workbench/dashboard`),
+  library: (p: string) => request<LibraryDto>("GET", `${base(p)}/workbench/library`),
   runs: (p: string) => request<{ items: RunDto[] }>("GET", `${base(p)}/runs`),
   run: (p: string, r: string) => request<RunDto>("GET", `${base(p)}/runs/${id(r)}`),
   startRun: (p: string, body: { title: string; suite_id?: string; case_ids?: string[]; change_set_id?: string }) =>
@@ -92,3 +146,26 @@ export const STATE_TONE: Record<DefectState, "neutral" | "info" | "pending" | "s
 export const SEVERITY_TONE: Record<string, "error" | "warning" | "info" | "neutral"> = {
   critical: "error", high: "error", medium: "warning", low: "neutral",
 };
+
+/** Library filters: every chosen filter must match; text matches the key, title or automated ref. */
+export function filterCases(cases: LibraryCase[], f: { text?: string; type?: string; automation?: string; last?: string; coverage?: string }) {
+  const text = (f.text ?? "").trim().toLowerCase();
+  return cases.filter((c) =>
+    (!text || `${c.key} ${c.title} ${c.automated_ref ?? ""}`.toLowerCase().includes(text))
+    && (!f.type || c.test_type === f.type)
+    && (!f.automation || c.automation === f.automation)
+    && (!f.last || (f.last === "never" ? c.last === null : c.last?.status === f.last))
+    && (!f.coverage || (f.coverage === "linked" ? c.requirements.length > 0 : c.requirements.length === 0)));
+}
+
+/** The focused runner's step keys: P pass, F fail, B block, N not run. */
+export const STEP_KEYS: Record<string, StepStatus> = { p: "passed", f: "failed", b: "blocked", n: "not_run" };
+
+export const CASE_STATE: Record<CaseState, [string, "info" | "pending" | "success" | "neutral" | "warning"]> = {
+  ai_draft: ["AI draft", "info"], ba_proposal: ["BA proposal", "pending"], reviewed: ["Reviewed", "success"],
+  approved: ["Approved", "success"], rejected: ["Rejected", "neutral"], draft: ["Draft", "warning"],
+};
+/** Only reviewed and approved cases run; AI drafts and BA proposals wait for QA's approval. */
+export const runnable = (state: CaseState) => state === "reviewed" || state === "approved";
+export const approvable = (state: CaseState) => state === "ai_draft" || state === "ba_proposal";
+

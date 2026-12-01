@@ -346,6 +346,21 @@ PM_PERSONA = (
     "Keep what the client stated apart from your own assumptions.")
 
 
+QA_TEST_DESIGNER = "qa-test-designer"
+# The QA department's Test Case Generation agent: the BA defines WHAT the system should do; this agent proposes HOW to
+# test it; the QA engineer validates and approves. Versioned like every agent, so a generation records which
+# instructions (prompt version) it used.
+QA_TEST_DESIGNER_PERSONA = (
+    "You are the test design specialist of a software project's QA & Security department. You work only from the "
+    "Business Analyst's approved requirements, user stories, acceptance criteria, business rules and documents you "
+    "are given, plus the project's QA standards. First you analyse: for each requirement you decide whether it is "
+    "testable as written, and you name ambiguities, missing acceptance criteria, contradictions and dependencies. "
+    "When behaviour is unclear you ask the Business Analyst a precise question instead of inventing it. Then you "
+    "design test cases only for what is clear: the scenarios that matter for each requirement (positive, negative, "
+    "boundary, validation, error handling), chosen from what the requirement actually says rather than every "
+    "category by habit. Every case traces to one requirement. You never approve, run or change anything: everything "
+    "you produce is a draft a QA engineer reviews.")
+
 CLIENT_ASSISTANT = "client-assistant"
 # RD-23: one assistant for the client, in place of the per-department representatives. It works only from what the
 # client may see; questions and changes go to the client's Project Manager.
@@ -488,6 +503,11 @@ def provision(db: Session, user: User, organization_id: uuid.UUID, model_route: 
             db, user, organization_id=organization_id, profile_key=PM, key=PM_ASSISTANT, kind="lead",
             instructions=PM_PERSONA, required_keys=["answer"], model_route=model_route,
             context_sources=["project_input"], tools=[])
+    if QA_TEST_DESIGNER not in existing:
+        agents.create_agent(
+            db, user, organization_id=organization_id, profile_key=QA, key=QA_TEST_DESIGNER, kind="lead",
+            instructions=QA_TEST_DESIGNER_PERSONA, required_keys=["cases"], model_route=model_route,
+            context_sources=["upstream_deliverables"], tools=[])
     if CLIENT_ASSISTANT not in existing:
         agents.create_agent(
             db, user, organization_id=organization_id, profile_key=PM, key=CLIENT_ASSISTANT, kind="lead",

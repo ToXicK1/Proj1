@@ -587,6 +587,16 @@ def decide_package(db: Session, user: User, project_id: uuid.UUID, package_id: u
         if item.current_version_id == uuid.UUID(entry["version_id"]) and item.status == "in_review":
             item.status = "approved" if decision == "approve" else "changes_requested"
     _audit(db, project, f"work.package_{package.status}", user, {"package": str(package.id), "sha256": package.sha256})
+    if package.status == "approved" and package.department == "business_analyst":
+        from app.jobs import service as jobs
+        from app.qa import generation
+
+        # BA-to-QA handoff, and QA's Test Case Generation agent (an impact analysis when it replaces a version)
+        generation_id = generation.after_ba_approval(db, project, user, package)
+        if generation_id is not None:
+            jobs.enqueue(db, "qa.generate_cases", {"generation_id": str(generation_id)},
+                         dedupe_key=f"qa-generation:{generation_id}", organization_id=project.organization_id,
+                         project_id=project.id)
     if package.status == "approved" and any(e["kind"] == "project_brief" for e in package.snapshot):
         from app.work import brief
 

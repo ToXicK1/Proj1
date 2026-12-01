@@ -174,3 +174,40 @@ class DependencyFetch(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
+
+
+GENERATION_TRIGGER = ("ba_approval", "on_demand", "revision", "impact")
+GENERATION_STATUS = ("pending", "analysing", "generating", "completed", "failed")
+
+
+class TestGeneration(Base):
+    """One run of the QA Test Case Generation agent: what it was asked to cover, what it found unclear (and asked the
+    BA about), what it drafted, what it dropped and why, and the provenance of every call. The drafts themselves are
+    ordinary test case records (AI suggestions) linked to their requirements; QA reviews them."""
+
+    __tablename__ = "qa_generations"
+    __test__ = False
+    __table_args__ = (
+        UniqueConstraint("project_id", "number", name="uq_qa_generation_number"),
+        CheckConstraint(f"trigger in {GENERATION_TRIGGER}", name="trigger_valid"),
+        CheckConstraint(f"status in {GENERATION_STATUS}", name="status_valid"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    organization_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("organizations.id"), nullable=False)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id"), nullable=False, index=True)
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    trigger: Mapped[str] = mapped_column(String(16), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    requested_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("users.id"), nullable=True)
+    # What to cover: the BA package (BRD version), requirement keys (empty: all), categories, a case to revise.
+    params: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    analysis: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)  # per requirement: clarity, questions
+    report: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)  # drafted, dropped, duplicates, gaps
+    agent_key: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+    agent_version_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("agent_config_versions.id"),
+                                                               nullable=True)
+    agent_run_ids: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    failure: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

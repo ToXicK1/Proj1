@@ -2628,3 +2628,53 @@ label.check { display: flex; gap: 8px; align-items: center; font-weight: normal;
   .qa-layout { grid-template-columns: 1fr; }
   .qa-step-entry, .qa-result .qa-step-entry { grid-template-columns: 1fr; }
 }
+
+/* QA Workbench: QA & Security's own tool */
+.qw-shell { display: grid; grid-template-columns: 180px 1fr; gap: 20px; align-items: start; }
+.qw-activity { display: grid; gap: 4px; position: sticky; top: 12px; }
+.qw-activity button { text-align: left; background: transparent; color: inherit; border: 1px solid transparent; border-radius: 6px; padding: 8px 10px; font: inherit; cursor: pointer; }
+.qw-activity button:hover { background: var(--surface-sunken); }
+.qw-activity button.active { background: var(--surface-raised); border-color: var(--border); font-weight: 600; }
+.qw-main { min-width: 0; }
+.qw-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.qw-tile { display: grid; gap: 2px; padding: 12px 14px; border: 1px solid var(--border); border-left-width: 4px; border-radius: 8px; background: var(--surface-raised); }
+.qw-tile.qw-success { border-left-color: var(--status-success); }
+.qw-tile.qw-warning { border-left-color: var(--status-warning); }
+.qw-tile.qw-error { border-left-color: var(--status-error); }
+.qw-tile-label { font-size: 0.85rem; color: var(--text-muted, inherit); }
+.qw-tile-value { font-size: 1.7rem; line-height: 1.2; }
+.qw-bars { display: flex; align-items: flex-end; gap: 6px; height: 140px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-raised); overflow-x: auto; }
+.qw-bar { display: grid; grid-template-rows: 1fr auto; justify-items: center; gap: 4px; height: 100%; min-width: 22px; }
+.qw-bar-stack { display: flex; flex-direction: column; justify-content: flex-end; width: 18px; height: 100%; background: var(--surface-sunken); border-radius: 3px; overflow: hidden; }
+.qw-seg-passed { background: var(--status-success); }
+.qw-seg-blocked { background: var(--status-warning); }
+.qw-seg-failed { background: var(--status-error); }
+.qw-two { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.qw-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.qw-filters input { flex: 1 1 240px; }
+.qw-table-wrap { overflow-x: auto; }
+.qw-table td { vertical-align: top; }
+.qw-table select { font-size: 0.8rem; padding: 2px 4px; max-width: 7.5rem; }
+.qw-main .qa-board { grid-auto-columns: minmax(140px, 1fr); }
+.qw-chip { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--border); border-radius: 999px; padding: 0 6px; margin: 0 4px 4px 0; background: var(--surface-sunken); }
+.qw-runner { display: grid; gap: 12px; outline: none; }
+.qw-runner h3 { margin: 0; }
+.qw-steps { display: grid; gap: 8px; padding-left: 22px; margin: 0; }
+.qw-step { border: 1px solid var(--border); border-left-width: 4px; border-radius: 6px; padding: 8px 10px; background: var(--surface-raised); cursor: pointer; }
+.qw-step.current { outline: 2px solid var(--accent); }
+.qw-step-passed { border-left-color: var(--status-success); }
+.qw-step-failed { border-left-color: var(--status-error); }
+.qw-step-blocked { border-left-color: var(--status-warning); }
+.qw-step-entry { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 6px; align-items: center; }
+kbd { font-family: inherit; font-size: 0.8rem; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--surface-raised); }
+@media (max-width: 860px) {
+  .qw-shell, .qw-two { grid-template-columns: 1fr; }
+  .qw-activity { position: static; grid-auto-flow: column; overflow-x: auto; }
+  .qw-step-entry { grid-template-columns: 1fr; }
+}
+.qw-panel { border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; background: var(--surface-raised); }
+.qw-checks { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.qw-tiles-small .qw-tile-value { font-size: 1.3rem; }
+.qw-row-draft td { background: color-mix(in srgb, var(--status-info-bg, #eef2ff) 45%, transparent); }
+.qa-gen { border-left: 3px solid var(--border); padding-left: 12px; margin: 8px 0 12px; }
+

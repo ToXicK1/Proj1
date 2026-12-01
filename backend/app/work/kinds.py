@@ -34,6 +34,8 @@ SA = "solution_architect"
 UX = "ui_ux_designer"
 QA = "qa_security"
 TEST_TYPES = ("functional", "api", "integration", "regression", "security", "performance", "usability", "uat")
+SCENARIOS = ("positive", "negative", "boundary", "validation", "error_handling")
+FEASIBILITY = ("high", "medium", "low", "not_feasible")
 
 KINDS: dict[str, Kind] = {k.key: k for k in (
     # Project Manager (P2): client meetings held in person, and the structured intake the PM validates (RD-21) ---
@@ -235,13 +237,18 @@ KINDS: dict[str, Kind] = {k.key: k for k in (
     # QA & Security (Phase 3a): test cases and suites; a defect's board state lives in app/qa ------------------
     Kind("test_case", QA, "TC", "Test case", (
         Field("objective", "text", required=True),
+        Field("description", "text"),
+        Field("scenario", "enum", choices=SCENARIOS),
         Field("preconditions", "text"),
+        Field("test_data", "text"),
         Field("steps", "steps", required=True),  # [{"action": ..., "expected": ...}], in order
         Field("expected_result", "text"),
         Field("priority", "enum", choices=LEVEL),
         Field("test_type", "enum", required=True, choices=TEST_TYPES),
         Field("automation", "enum", choices=("manual", "automated")),
         Field("automated_ref", "text"),  # the automated test that covers it, e.g. tests/test_booking.py::test_book
+        Field("automation_feasibility", "enum", choices=FEASIBILITY),
+        Field("dependencies", "list"),  # other cases or conditions this one needs first
         Field("tags", "list"),
     )),
     Kind("test_suite", QA, "TS", "Test suite or campaign", (

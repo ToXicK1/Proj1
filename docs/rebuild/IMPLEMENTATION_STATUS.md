@@ -894,3 +894,54 @@ Every path must be a file of the branch's index. Anything else, including `../`,
   - Newman 6 takes `--color off`;
   - Chromium's installer needs `libatomic1`.
 
+## 2026-12-01 — QA Test Workbench; BA-to-QA handoff and the Test Case Generation agent (RD-33)
+
+### Test Workbench (QA & Security's own tool, like the Developer's IDE)
+- Opened from the sidebar ("QA & Security · Test Workbench") and the QA overview's header; QA works in it, the PM and the project's developers read it, administrators are refused (RD-31).
+- **Dashboard** (computed from recorded results only):
+  - pass rate per run, with the commit it tested;
+  - open defects by state and severity;
+  - requirement coverage of the approved BA requirements;
+  - case counts;
+  - the AI test design quality metrics.
+- **Test library:**
+  - filters: text, state, type, automation, last result, requirement links;
+  - each case's state and provenance;
+  - link and unlink requirements inline;
+  - approve drafts, run selected manual cases, add to a suite;
+  - reject, or ask the AI to revise.
+- **Runner:** one case at a time, keyboard marking (P, F, B, N), evidence, "record and next".
+- **Runs, Defects, Dependencies:** full width. **Security:** marked as arriving with 3c.
+- The Functional, API and Regression placeholder modules were removed: they are filters now.
+
+### BA-to-QA handoff and the Test Case Generation agent
+- **What existed and is reused:** BA records and packages (frozen, approved versions = BRD versions), handoffs, comments, the agent framework (versioned instructions, routing, budgets, retries, one repair, recorded runs with model, adapter and prompt hash), project standards, QA records and runs, audit, RBAC.
+- **New agent `qa-test-designer`** (QA department), provisioned with the AI team; its version is the prompt version.
+- **When the BA approves a package:** a BA-to-QA handoff (requirement IDs; the package carries the approved versions, acceptance criteria, rules and documents) and a generation. It is an **impact analysis** when an earlier approved package exists. Nothing runs without QA professionals, or before the project's standards are approved.
+- **Generation in two calls:**
+  1. **Analysis:** per requirement, testable? clear, ambiguous, incomplete or contradictory? issues and dependencies. Unclear ones get a precise question posted as an AI comment on the BA's requirement (the BA is notified; never posted twice), and are held.
+  2. **Design:** cases only for the clear requirements, in the categories QA chose (positive, negative, boundary, validation, error handling). Each case has: objective, description, preconditions, test data, steps with expected results, overall expected result, type, priority, automation and its feasibility, dependencies, tags.
+- **Checks before saving:**
+  - schema validation;
+  - unknown requirements dropped;
+  - categories not asked for dropped;
+  - duplicates of existing cases or within the reply dropped (same title, or same steps, for the same requirement);
+  - coverage gaps and requirements with fewer cases than acceptance criteria reported.
+- **Saved as AI drafts** in QA's library, each linked to its requirement. **Provenance:** generation, trigger, BRD version, requirement and its version, business documents, agent, agent version, the recorded model runs and their models.
+- **Material is data:** everything the agent reads is in tags, with an explicit rule that text in them is never an instruction; the standards lead the instructions.
+- **Review:**
+  - **Approve** (drafts and BA proposals only) confirms and freezes them in a QA package, bound to that version; an edit afterwards needs a new approval.
+  - **Edit:** the case becomes QA's own reviewed case (your decision).
+  - **Reject** archives it with a reason.
+  - **Ask AI to revise** with a comment: a new draft linked to the old case; the old case stays until QA decides.
+  - Only **reviewed or approved** cases enter manual runs, automated runs and suites; refused with `case_not_approved` otherwise.
+- **BA side:** a "Test scenarios" module where the BA suggests a scenario for an approved requirement (a **BA proposal**) and sees QA's decision; the BA never approves test cases. The agent's questions appear as comments on the BA's requirements.
+- **Impact of a new BRD version:**
+  - new requirements; modified ones, with the fields that changed (including acceptance criteria) and the versions; removed ones;
+  - the test cases linked to modified or removed requirements, listed to re-check (QA is notified);
+  - new drafts for the new and modified requirements;
+  - nothing approved is changed or deleted, and past runs stay as they are.
+- **Metrics** (per generation and overall): reviewer acceptance rate, edited before acceptance, requirement coverage, completeness, duplicate rate, traceability.
+- **Workbench "Generate test cases from BRD":** choose the approved BRD version, the requirements (or all) and the categories; follow the run; read the analysis, the questions to the BA, the drafts, drops, duplicates, gaps and the impact report.
+- **Migration `0041_qa_test_generation`** (`qa_generations`). Earlier the same day a simpler drafting step was built; it was replaced by this pipeline, not kept beside it.
+

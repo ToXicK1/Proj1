@@ -41,12 +41,15 @@ STORAGE_TRANSPORT: Any = None  # tests hand the fake object store's transport he
 # Automated runs ----------------------------------------------------------------------------------------------------
 
 def _automated_cases(db: Session, project: Project) -> list[tuple[WorkItem, WorkItemVersion, str]]:
+    from app.qa import review
+
     rows = db.execute(select(WorkItem).where(WorkItem.project_id == project.id, WorkItem.kind == "test_case",
-                                             WorkItem.status != "archived").order_by(WorkItem.key)).scalars()
+                                             WorkItem.status != "archived").order_by(WorkItem.key)).scalars().all()
+    found = review.states(db, project.id, rows)
     out = []
     for item in rows:
-        if item.provenance in work.NEEDS_CONFIRMING:
-            continue  # an unconfirmed AI suggestion is never run
+        if found[item.id] not in review.RUNNABLE:
+            continue  # an AI draft or BA proposal runs only once QA approved it
         version = db.get(WorkItemVersion, item.current_version_id)
         ref = str(version.body.get("automated_ref") or "").strip()
         if ref and version.body.get("automation") == "automated":

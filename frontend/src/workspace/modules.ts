@@ -4,7 +4,7 @@ import type { Tone } from "../components/ui";
  * shared screens, or not built yet: then it says which step brings it, and nothing pretends to work. */
 
 export type Module =
-  | { key: string; label: string; screen: "overview" | "steps" | "packages" | "handoffs" | "traceability" | "conversations" | "scope" | "changes" | "intake" | "analysis" | "brief" | "ba_handoff" | "pm_tasks" | "kickoff" | "ide" | "standards" | "qa_runs" | "defects" | "my_defects" }
+  | { key: string; label: string; screen: "overview" | "steps" | "packages" | "handoffs" | "traceability" | "conversations" | "scope" | "changes" | "intake" | "analysis" | "brief" | "ba_handoff" | "pm_tasks" | "kickoff" | "ide" | "standards" | "qa_runs" | "defects" | "my_defects" | "ba_scenarios" }
   | { key: string; label: string; screen: "records"; kinds: string[] }
   | { key: string; label: string; screen: "later"; step: string; what: string };
 
@@ -38,6 +38,7 @@ export const MODULES: Record<string, Module[]> = {
     { key: "steps", label: "Lifecycle steps", screen: "steps" },
     { key: "discovery", label: "Discovery", screen: "records", kinds: ["discovery_question"] },
     { key: "requirements", label: "Requirements", screen: "records", kinds: ["requirement"] },
+    { key: "scenarios", label: "Test scenarios", screen: "ba_scenarios" },
     { key: "documents", label: "BRD / SRS Documents", screen: "records", kinds: ["document"] },
     { key: "stories", label: "User Stories", screen: "records", kinds: ["user_story"] },
     { key: "flows", label: "Process Flows", screen: "records", kinds: ["process_flow"] },
@@ -111,9 +112,6 @@ export const MODULES: Record<string, Module[]> = {
     { key: "cases", label: "Test Cases", screen: "records", kinds: ["test_case"] },
     { key: "suites", label: "Test Suites & Campaigns", screen: "records", kinds: ["test_suite"] },
     { key: "execution", label: "Test Execution", screen: "qa_runs" },
-    later("functional", "Functional Testing", "7.4", "functional runs"),
-    later("api", "API & Integration Testing", "7.4", "API runs"),
-    later("regression", "Regression Testing", "7.4", "regression runs"),
     later("performance", "Performance Testing", "7.4", "short load runs against the preview environment"),
     later("security", "Security Assessment", "7.4", "assessment sections and findings"),
     later("vulns", "Vulnerability Management", "7.4", "dependency and static analysis findings"),

@@ -12,6 +12,7 @@ import { ChangePasswordPage } from "./pages/ChangePasswordPage";
 import { DepartmentWorkspacePage } from "./pages/DepartmentWorkspacePage";
 // The IDE (and Monaco, several MB) loads only when someone opens it, never with the rest of the app.
 const IdePage = lazy(() => import("./ide/IdePage").then((m) => ({ default: m.IdePage })));
+const QaWorkbenchPage = lazy(() => import("./pages/QaWorkbenchPage").then((m) => ({ default: m.QaWorkbenchPage })));
 const CodebasePage = lazy(() => import("./pages/CodebasePage").then((m) => ({ default: m.CodebasePage })));
 import { ProfessionalTeamPage } from "./pages/ProfessionalTeamPage";
 import { SignupPage } from "./pages/SignupPage";
@@ -163,6 +164,7 @@ export function App() {
         <Route path="/projects/:projectId/work/:dept" element={<RequireAuth><DepartmentWorkspacePage /></RequireAuth>} />
         <Route path="/projects/:projectId/standards" element={<RequireAuth><StandardsPage /></RequireAuth>} />
         <Route path="/projects/:projectId/codebase" element={<RequireAuth><Suspense fallback={<Skeleton />}><CodebasePage /></Suspense></RequireAuth>} />
+        <Route path="/projects/:projectId/qa-workbench" element={<RequireAuth><Suspense fallback={<Skeleton />}><QaWorkbenchPage /></Suspense></RequireAuth>} />
         <Route path="/projects/:projectId/ide" element={<RequireAuth><Suspense fallback={<Skeleton />}><IdePage /></Suspense></RequireAuth>} />
         <Route path="*" element={<section className="narrow-page"><h1>Page not found</h1><p className="muted">That address does not lead anywhere. <Link to="/">Go to your projects</Link>.</p></section>} />
       </Routes>

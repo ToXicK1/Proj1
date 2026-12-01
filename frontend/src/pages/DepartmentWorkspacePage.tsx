@@ -7,6 +7,7 @@ import { PROFILES } from "../portal/roles";
 import { MODULES, PATH_DEPARTMENT } from "../workspace/modules";
 import { ROLE_SPACES } from "../workspace/tools";
 import { RoleStandards } from "../workspace/RoleStandards";
+import { BaScenarios } from "../workspace/BaScenarios";
 import { DefectBoard } from "../workspace/DefectBoard";
 import { QaRuns } from "../workspace/QaRuns";
 import { Records } from "../workspace/Records";
@@ -90,6 +91,7 @@ export function DepartmentWorkspacePage() {
           {current.screen === "qa_runs" && <QaRuns projectId={projectId} canRun={canEdit} />}
           {current.screen === "defects" && <DefectBoard projectId={projectId} />}
           {current.screen === "my_defects" && <DefectBoard projectId={projectId} mine />}
+          {current.screen === "ba_scenarios" && <BaScenarios projectId={projectId} canEdit={canEdit} />}
           {current.screen === "records" && (
             <Records key={current.key} projectId={projectId} department={department} kinds={current.kinds} all={kinds} />
           )}

@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth.deps import CsrfCaller, CurrentCaller, DbSession
 from app.jobs.api import queue
-from app.qa import automation, service
+from app.qa import automation, generation, review, service, workbench
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/qa", tags=["qa"])
 
@@ -48,6 +48,101 @@ class MoveIn(BaseModel):
     assignee: uuid.UUID | None = None
     change_set_id: uuid.UUID | None = None
     result_id: uuid.UUID | None = None
+
+
+class GenerateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    package_id: uuid.UUID | None = None  # the approved BRD version; the latest when left out
+    requirement_ids: list[uuid.UUID] = Field(default_factory=list, max_length=200)  # none: all of them
+    categories: list[str] = Field(default_factory=list, max_length=5)
+
+
+class ReviseIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    comment: str = Field(min_length=1, max_length=2000)
+
+
+class ApproveIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    case_ids: list[uuid.UUID] = Field(min_length=1, max_length=200)
+    note: str = Field(default="", max_length=2000)
+
+
+class RejectIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class ProposeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    requirement_id: uuid.UUID
+    title: str = Field(min_length=1, max_length=300)
+    body: dict[str, Any]
+
+
+def _queue_generation(request: Request, tasks: BackgroundTasks, db: DbSession, project_id: uuid.UUID, row) -> dict:
+    queue(request, tasks, db, "qa.generate_cases", {"generation_id": str(row.id)},
+          dedupe_key=f"qa-generation:{row.id}", project_id=project_id)
+    return generation.generation_out(db, row)
+
+
+@router.get("/generations")
+def generations(project_id: uuid.UUID, caller: CurrentCaller, db: DbSession) -> dict:
+    return generation.listing(db, caller.user, project_id)
+
+
+@router.post("/generations", status_code=202)
+def generate(project_id: uuid.UUID, body: GenerateIn, request: Request, tasks: BackgroundTasks, caller: CsrfCaller,
+             db: DbSession) -> dict:
+    """QA asks the Test Case Generation agent to analyse an approved BRD version and draft cases."""
+    row = generation.request(db, caller.user, project_id, package_id=body.package_id,
+                             requirement_ids=body.requirement_ids, categories=body.categories)
+    return _queue_generation(request, tasks, db, project_id, row)
+
+
+@router.get("/generations/{generation_id}")
+def generation_detail(project_id: uuid.UUID, generation_id: uuid.UUID, caller: CurrentCaller, db: DbSession) -> dict:
+    return generation.get(db, caller.user, project_id, generation_id)
+
+
+@router.post("/cases/{case_id}/revise", status_code=202)
+def revise(project_id: uuid.UUID, case_id: uuid.UUID, body: ReviseIn, request: Request, tasks: BackgroundTasks,
+           caller: CsrfCaller, db: DbSession) -> dict:
+    """QA asks the agent to redraft a case with a comment; the redraft is a new draft beside the old case."""
+    row = generation.revise(db, caller.user, project_id, case_id, body.comment)
+    return _queue_generation(request, tasks, db, project_id, row)
+
+
+@router.post("/cases/approve")
+def approve_cases(project_id: uuid.UUID, body: ApproveIn, caller: CsrfCaller, db: DbSession) -> dict:
+    return review.approve(db, caller.user, project_id, body.case_ids, body.note)
+
+
+@router.post("/cases/{case_id}/reject")
+def reject_case(project_id: uuid.UUID, case_id: uuid.UUID, body: RejectIn, caller: CsrfCaller, db: DbSession) -> dict:
+    return review.reject(db, caller.user, project_id, case_id, body.reason)
+
+
+@router.get("/cases/proposals")
+def ba_view(project_id: uuid.UUID, caller: CurrentCaller, db: DbSession) -> dict:
+    return review.ba_view(db, caller.user, project_id)
+
+
+@router.post("/cases/proposals", status_code=201)
+def propose_case(project_id: uuid.UUID, body: ProposeIn, caller: CsrfCaller, db: DbSession) -> dict:
+    """A Business Analyst suggests a test scenario; QA decides."""
+    return review.propose(db, caller.user, project_id, requirement_id=body.requirement_id, title=body.title,
+                          body=body.body)
+
+
+@router.get("/workbench/dashboard")
+def dashboard(project_id: uuid.UUID, caller: CurrentCaller, db: DbSession) -> dict:
+    return workbench.dashboard(db, caller.user, project_id)
+
+
+@router.get("/workbench/library")
+def library(project_id: uuid.UUID, caller: CurrentCaller, db: DbSession) -> dict:
+    return workbench.library(db, caller.user, project_id)
 
 
 @router.get("/runs")

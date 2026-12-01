@@ -135,7 +135,7 @@ def test_unconfirmed_ai_cases_and_runs_without_a_repository_are_refused(managed,
         item.provenance = "ai_suggestion"
         db.commit()
     r = q.post(f"{t['base']}/qa/runs", headers=qh, json={"case_ids": [case["id"]]})
-    assert r.status_code == 409 and r.json()["code"] == "case_unconfirmed"
+    assert r.status_code == 409 and r.json()["code"] == "case_not_approved"
     with Session(engine) as db:
         db.execute(text("update repositories set status = 'creating' where project_id = :p"), {"p": t["project"]})
         db.commit()
