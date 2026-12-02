@@ -246,3 +246,26 @@ Tools (verified 2026-11-30; each pinned to a release more than two weeks old whe
 | 3e | End to end in the browser: a defect goes to the developer, a fix comes back, the retest passes, QA signs off; docs | The browser test passes on the test stack |
 
 Decisions (yours, 2026-11-30): the application under test is the test preview container; the Trivy database is updated by an administrator-started job; existing defect tickets move to the board.
+
+## 13. Phase 4: Architecture Studio in slices (2026-12-02)
+
+The Architect's own tool, like the Developer's IDE and QA's Workbench ("Solution Architect · Architecture Studio" in the sidebar). Today the Architect has record lists only (drivers, components, diagrams, entities, endpoints, ADRs, controls, infrastructure, risks); the records stay the single source of truth and the Studio edits them, versioned, through the existing packages and approvals.
+
+Packages (verified 2026-12-02; each release at least two weeks old):
+
+| Package | Version | Licence | Note |
+|---|---|---|---|
+| @xyflow/react (React Flow) | 12.3.6, already installed | MIT | 13.x is under three weeks old; stay on 12 |
+| mermaid | 11.17.2 (2026-08-25) | MIT | Rendered in the browser, never through a public endpoint. **Substitution:** 12.x adds `elkjs` (EPL-2.0 or GPL-3.0), which the licence policy would need your approval for; 11.17.2 does not depend on it |
+| swagger-ui-react | 5.35.0 (2026-11-13) | Apache-2.0 | React 18 supported. Its install-time analytics (`@scarf/scarf`) is switched off, the public online validator (`validatorUrl`) is switched off, and "Try it out" is off: specs are given as data, nothing is fetched |
+| @dagrejs/dagre | 3.1.3 (2026-10-24) | MIT | Automatic layout of AI-drafted diagrams |
+
+| Slice | Content | Exit check |
+|---|---|---|
+| 4a | The Studio shell; the C4 diagram canvas (context, container and component levels) on React Flow with typed shapes (person, system, container, component, database, queue, external system, trust boundary), nodes and edges stored in the `architecture_diagram` record's versions (never an image only), nodes linked to `component` records; export as JSON and as Mermaid text; Mermaid view rendered locally | Edit, save as a new version, reload and compare versions; a diagram goes through the package review |
+| 4b | Database designer: `data_entity` records as ERD nodes (fields, types, keys, relationships), PostgreSQL DDL export | An ERD edited in the Studio exports SQL that PostgreSQL accepts |
+| 4c | API workspace: `api_endpoint` records to and from an OpenAPI 3.1 document (import validated on the server, export), explored in Swagger UI | Import a spec, edit an endpoint, export, and the exported spec validates |
+| 4d | ADR log (status, supersedes, context, decision, consequences) and the Architect AI (your decision): from the approved BA package it drafts the C4 diagram, the ERD and the OpenAPI spec as editable AI drafts; the architect edits and approves; the AI never approves | AI drafts arrive as drafts; approval stays the architect's |
+| 4e | Live run on the local model and a browser end-to-end test; docs | The browser test passes on the test stack |
+
+Decisions (yours, 2026-12-02): finish 3e first; the Architect AI drafts diagrams, the ERD and the API spec too.

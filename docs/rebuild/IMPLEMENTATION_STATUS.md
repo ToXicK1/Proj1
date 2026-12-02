@@ -990,3 +990,9 @@ Every path must be a file of the branch's index. Anything else, including `../`,
   - UAT: the preview started on an internal network; without a sign-in and for the administrator the gateway answered 403; the client's link set the UAT cookie and the app's page and `/api/slots` came back through the gateway; QA recording for the client was refused; completing the UAT stopped the preview and left no network;
   - the report's five gates were met, the AI recommendation arrived (offline model), and QA's approval was recorded with the report's fingerprint.
 - **Migration `0043_qa_signoff_uat`.**
+
+## 2026-12-02 — Phase 3e: the defect loop end to end in the browser
+
+- `tests/e2e/specs/qa.spec.ts` (managed stack, after the accounts and IDE specs, in their "Clinic booking" project): QA runs a case by hand, it fails, and QA raises the defect from the failed result; QA triages it and assigns it to a developer; the developer starts work, commits the fix on a branch with a change set and marks it fixed; sending it to retest before code review is refused by the server; a second developer approves and merges the change set; the developer sends it to retest; QA starts the retest, runs the case again on the merged build (it passes), closes the defect with that result, prepares the sign-off and signs off the commit. Each person's steps happen in their own screens; creating the people, the case and the fix's commit uses the same API.
+- The Playwright config now lets `qa.spec.ts` run on the managed stack.
+- **Phase 3 (QA & Security Workbench) is complete:** 3a to 3e.
