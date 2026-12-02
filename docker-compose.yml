@@ -36,6 +36,7 @@ services:
       AIDLC_SANDBOX_DIR: /sandbox-jobs
       AIDLC_STORAGE_ENDPOINT: http://objectstore:8333
       AIDLC_EXECUTOR_TERMINAL_URL: ws://executor:8090  # internal only: the executor publishes no port
+      AIDLC_UAT_GATEWAY_URL: http://localhost:${AIDLC_UAT_PORT:-8090}
     extra_hosts:
       - "host.docker.internal:host-gateway"  # lets a local model server on this machine be reached
     depends_on:
@@ -51,6 +52,24 @@ services:
       - sandbox_jobs:/sandbox-jobs
     ports:
       - "${AIDLC_API_PORT:-8000}:8000"
+
+  # The UAT gateway (Phase 3d): the one way into a UAT preview of a project's app. Same image as the API, its own
+  # port, so the app under test is never served from the platform's origin. It checks every request (signed in, the
+  # project's client or team) and forwards it to the preview on a private network the executor attaches it to.
+  uat-gateway:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/backend.Dockerfile
+    env_file: .env
+    environment:
+      AIDLC_DATABASE_URL: postgresql+pg8000://aidlc:aidlc@db:5432/aidlc
+    depends_on:
+      api:
+        condition: service_started  # the API applies migrations first
+    command: ["uvicorn", "app.uat.gateway:app", "--host", "0.0.0.0", "--port", "8090"]
+    ports:
+      - "${AIDLC_UAT_PORT:-8090}:8090"
+    restart: unless-stopped
 
   # Runs AI and system work from the job queue (RD-4). Same image as the API; it never serves requests.
   worker:

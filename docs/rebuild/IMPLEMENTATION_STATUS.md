@@ -971,3 +971,22 @@ Every path must be a file of the branch's index. Anything else, including `../`,
   - ZAP locations kept the private host's port; they are now parsed as URLs.
 - **Migration `0042_qa_security`.**
 
+
+## 2026-12-02 — Phase 3d: performance testing, the quality report and sign-off, and user acceptance testing (RD-34)
+
+- **Performance testing with Locust 2.47.0** (in the test-runner image): a project names one Locust file under `tests.performance` in `aidlc.json` and may set `performance` (users, spawn rate, seconds, targets `p95_ms` and `error_rate`). It runs headless against the test preview on the run's private network, as a fifth suite of an automated run. The platform caps the load (50 users, 50/s, 120 s) and records what it capped. Numbers come only from Locust's own statistics file; each target becomes a reported test (`performance::p95_ms`, `performance::error_rate`) that passes only when measured and met. The Workbench shows the load, the targets and every endpoint's requests, errors, median, p95, p99 and requests per second.
+- **Quality report and sign-off** (the Workbench's Sign-off tab):
+  - the report for a commit is computed from recorded results only: completed runs, results per case, pass rate, coverage of the approved requirements by passing cases, open defects and security findings, the latest load test, the latest UAT;
+  - five blocking gates (your default set): no open critical or high defect; no open critical or high security finding; every approved requirement has a passing case; performance targets met when measured; every UAT scenario accepted when a UAT ran;
+  - QA prepares a sign-off: the report is frozen with a SHA-256 fingerprint and the AI reviewer (`qa-security-reviewer`) gives an advisory recommendation (ship or do not ship, with reasons), shown apart from the facts; if the model fails, the sign-off still waits for QA;
+  - only QA decides. Approving re-checks the gates on the server at that moment and is refused with the reasons while one fails; rejecting needs a reason. The PM and QA are notified; everything is audited.
+- **User acceptance testing** (your decision: a temporary UAT preview):
+  - QA chooses reviewed or approved cases and opens a UAT on the latest commit for 1 to 4 hours: a run of kind `uat` bound to the case versions, and a preview of the app on its own internal Docker network, started by the executor (`uat.start`);
+  - the preview is reachable only through the **UAT gateway**, a separate service on its own port (8090) that checks, on every request, the platform sign-in (the project's client and team; administrators oversee and do not test), that the preview is ready and not past its window, and strips the platform's cookies before forwarding;
+  - the client is notified and answers each scenario in the portal's Testing tab: accepted, or not accepted with a comment, optionally reported to QA as a defect (it lands on the board as New, linked to the scenario). The answers are the client's input, not an approval. QA cannot record them;
+  - QA watches the answers, can stop the preview, and completes the UAT, which stops the preview. The executor removes any preview past its window every minute.
+- **Proved for real against Docker** on the test stack, through the API and the gateway only:
+  - Locust: 5 users for 15 s, 346 requests, 0 failures, median 4 ms, p95 8 ms, p99 12 ms, 24.75 requests/s, both targets met;
+  - UAT: the preview started on an internal network; without a sign-in and for the administrator the gateway answered 403; the client's link set the UAT cookie and the app's page and `/api/slots` came back through the gateway; QA recording for the client was refused; completing the UAT stopped the preview and left no network;
+  - the report's five gates were met, the AI recommendation arrived (offline model), and QA's approval was recorded with the report's fingerprint.
+- **Migration `0043_qa_signoff_uat`.**

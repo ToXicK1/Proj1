@@ -21,6 +21,7 @@ const human = (s: string) => s.replace(/_/g, " ").replace(/^./, (c) => c.toUpper
 export function RunSummary({ run }: { run: RunDto }) {
   const s = run.summary;
   if (!s.total) return null;
+  if (run.kind === "uat") return <span className="small muted">{s.passed ?? 0} accepted · {s.failed ?? 0} not accepted · {s.not_run ?? 0} not answered of {s.total}</span>;
   return <span className="small muted">{s.passed ?? 0} passed · {s.failed ?? 0} failed · {s.blocked ?? 0} blocked · {s.not_run ?? 0} not run of {s.total}</span>;
 }
 
@@ -197,7 +198,7 @@ function RunDetail({ projectId, runId, canRun, onChange }: { projectId: string; 
         </div>
         <StatusPill label={RUN[run.status][0]} tone={RUN[run.status][1]} />
       </header>
-      {run.status !== "in_progress" && <p className="small"><RunSummary run={run} /> · this run is finished and no longer changes.</p>}
+      {run.status !== "in_progress" && <p className="small"><RunSummary run={run} />{run.summary.total ? " · " : ""}This run is finished and no longer changes.</p>}
       {run.kind === "automated" && <AutomatedReport projectId={projectId} run={run} />}
       {run.results?.map((r) => <ResultEditor key={r.id} projectId={projectId} run={run} result={r} editable={editable} canReport={canRun} onSaved={setRun} />)}
       {editable && (
@@ -231,7 +232,7 @@ export function QaRuns({ projectId, canRun }: { projectId: string; canRun: boole
           {runs.map((r) => (
             <li key={r.id}>
               <button type="button" className={`link-button${open === r.id ? " active" : ""}`} onClick={() => { setOpen(r.id); setStarting(null); }}>
-                Run {r.number}: {r.title}{r.kind === "automated" ? " (automated)" : ""}</button>
+                Run {r.number}: {r.title}{r.kind === "automated" ? " (automated)" : r.kind === "uat" ? " (UAT, answered by the client)" : ""}</button>
               <div><StatusPill label={RUN[r.status][0]} tone={RUN[r.status][1]} /> <RunSummary run={r} /></div>
             </li>
           ))}

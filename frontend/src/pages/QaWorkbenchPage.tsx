@@ -5,6 +5,7 @@ import { EmptyState, PageHeader, Skeleton, StatusPill, type Tone } from "../comp
 import { DefectBoard } from "../workspace/DefectBoard";
 import { DependencyFetches } from "../workspace/QaAutomated";
 import { QaSecurity } from "../workspace/QaSecurity";
+import { QaSignOff, QaUat } from "../workspace/QaSignOff";
 import { QaRuns } from "../workspace/QaRuns";
 import { GeneratePanel, GenerationMetricsRow } from "../workspace/QaGeneration";
 import { type ItemDto, workApi } from "../workspace/workApi";
@@ -25,7 +26,7 @@ const COVERAGE: Record<string, [string, Tone]> = {
 };
 const TABS = [
   ["dashboard", "Dashboard"], ["library", "Test library"], ["runner", "Runner"], ["runs", "Runs"], ["defects", "Defects"],
-  ["security", "Security"], ["dependencies", "Dependencies"],
+  ["security", "Security"], ["uat", "Acceptance (UAT)"], ["signoff", "Sign-off"], ["dependencies", "Dependencies"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -418,6 +419,8 @@ export function QaWorkbenchPage() {
           {tab === "runs" && <QaRuns projectId={projectId} canRun={who.qa} />}
           {tab === "defects" && <DefectBoard projectId={projectId} />}
           {tab === "security" && <QaSecurity projectId={projectId} />}
+          {tab === "uat" && <QaUat projectId={projectId} canRun={who.qa} />}
+          {tab === "signoff" && <QaSignOff projectId={projectId} />}
           {tab === "dependencies" && <DependencyFetches projectId={projectId} />}
         </main>
       </div>

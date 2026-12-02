@@ -87,11 +87,14 @@ ZAP_IMAGE = os.environ.get("AIDLC_ZAP_IMAGE", "zaproxy/zap-stable:2.17.0")
 # ZAP, kept small (your decision): it runs as the image's own unprivileged user with a 1 GB limit.
 ZAP = Template(ZAP_IMAGE, ("python3", "/job/zapjob.py"), 900, memory="1g", cpus=1.0, pids=256, caps=())
 SECURITY_KINDS = ("dependencies", "secrets", "web")
+# UAT previews (Phase 3d): the preview image; the job only starts or stops it, the container outlives the job.
+TEMPLATES["uat.start"] = Template(RUNNER_IMAGE, ("python", "/opt/runner/preview.py"), 120, repo="read")
+TEMPLATES["uat.stop"] = Template(RUNNER_IMAGE, ("true",), 60)
 # The app under test: started for one automated run, reachable only from that run's test runner.
 PREVIEW = Template(RUNNER_IMAGE, ("python", "/opt/runner/preview.py"), 900, memory="768m", pids=256, work_mb=512,
                    repo="read")
 SHA40 = re.compile(r"^[0-9a-f]{40}$")
-QA_SUITES = ("unit", "api", "browser", "postman")
+QA_SUITES = ("unit", "api", "browser", "postman", "performance")
 ARTIFACT_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".zip": "application/zip",
                   ".xml": "application/xml", ".json": "application/json", ".txt": "text/plain", ".log": "text/plain",
                   ".webm": "video/webm"}
@@ -119,6 +122,20 @@ def validate(kind: str, payload: dict[str, Any]) -> str | None:
             return "unknown security scans"
         if not isinstance(payload.get("active", False), bool) or (payload.get("active") and "web" not in kinds):
             return "an active scan is a web scan"
+    if kind == "uat.start":
+        if set(payload) - {"commit", "preview_id"} or not SHA40.match(str(payload.get("commit") or "")):
+            return "a UAT preview takes one commit"
+        try:
+            uuid.UUID(str(payload.get("preview_id")))
+        except ValueError:
+            return "a UAT preview needs its id"
+    if kind == "uat.stop":
+        try:
+            if set(payload) != {"preview_id"}:
+                return "stopping a UAT preview takes its id"
+            uuid.UUID(str(payload["preview_id"]))
+        except ValueError:
+            return "stopping a UAT preview takes its id"
     if kind == "security.db_update" and payload:
         return "the database update takes no input"
     if kind in ("qa.automated", "deps.fetch"):
@@ -307,6 +324,12 @@ def process(factory: sessionmaker[Session], client: Any, job_id: uuid.UUID) -> N
     limits = {"memory": template.memory, "cpus": template.cpus, "pids": template.pids, "network": "none",
               "timeout_seconds": template.timeout_seconds, "read_only_root": True}
     project_dir = REPOS / str(project_id) if template.repo != "none" else None  # from the job's row, never its input
+    if kind in ("uat.start", "uat.stop"):
+        from app.execution import uat_jobs
+
+        uat_jobs.process(factory, client, job_id, kind, payload, project_id, template, limits,
+                         REPOS / str(project_id))
+        return
     if kind in ("security.scan", "security.db_update"):
         from app.execution import security_jobs
 
@@ -353,8 +376,16 @@ def main() -> None:  # pragma: no cover - the service loop; process() is what th
 
     terminal_server.start_in_background(factory)  # Phase 2d: internal-only terminal connections
     log.info("executor %s ready", worker)
-    last_beat = 0.0
+    last_beat = last_sweep = 0.0
     while not stopping:
+        if time.monotonic() - last_sweep > 60:  # UAT previews never outlive their window
+            try:
+                from app.execution import uat_jobs
+
+                uat_jobs.sweep(factory, client)
+            except Exception:  # noqa: BLE001
+                log.warning("could not sweep UAT previews")
+            last_sweep = time.monotonic()
         if time.monotonic() - last_beat > 15:  # the registry shows executor tools as reachable while this beats
             try:
                 from app.tools.registry import report_executor_alive

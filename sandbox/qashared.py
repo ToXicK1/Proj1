@@ -17,8 +17,11 @@ from typing import Any
 
 MANIFEST = "aidlc.json"
 RUNTIMES = ("python", "node", "static")
-SUITES = ("unit", "api", "browser", "postman")
-NEEDS_APP = ("api", "browser", "postman")
+SUITES = ("unit", "api", "browser", "postman", "performance")
+NEEDS_APP = ("api", "browser", "postman", "performance")
+# Load tests stay short and small whatever aidlc.json asks (your decision): the preview is a test container.
+LOAD_CAPS = {"users": 50, "spawn_rate": 50, "seconds": 120}
+LOAD_DEFAULTS = {"users": 10, "spawn_rate": 5, "seconds": 30}
 CODE_UID = 2000
 SHA = re.compile(r"^[0-9a-f]{40}$")
 MESSAGE_CHARS = 2000
@@ -49,8 +52,8 @@ def manifest(text: str | None, files: set[str]) -> dict[str, Any]:
         raw = json.loads(text)
     except ValueError as exc:
         raise ManifestError("aidlc.json is not valid JSON") from exc
-    if not isinstance(raw, dict) or set(raw) - {"preview", "tests", "dependencies"}:
-        raise ManifestError("aidlc.json may only have preview, tests and dependencies")
+    if not isinstance(raw, dict) or set(raw) - {"preview", "tests", "dependencies", "performance"}:
+        raise ManifestError("aidlc.json may only have preview, tests, dependencies and performance")
     preview = None
     if raw.get("preview") is not None:
         p = raw["preview"]
@@ -83,6 +86,8 @@ def manifest(text: str | None, files: set[str]) -> dict[str, Any]:
         tests[suite] = [_rel(x, f"tests.{suite}") for x in paths]
         if suite == "postman" and any(not x.endswith(".json") for x in tests[suite]):
             raise ManifestError("tests.postman lists Postman collection files (.json)")
+        if suite == "performance" and (len(tests[suite]) > 1 or any(not x.endswith(".py") for x in tests[suite])):
+            raise ManifestError("tests.performance names one Locust file (.py)")
     deps = raw.get("dependencies") or {}
     if not isinstance(deps, dict) or set(deps) - {"python", "node"}:
         raise ManifestError("dependencies may only have python and node")
@@ -90,8 +95,70 @@ def manifest(text: str | None, files: set[str]) -> dict[str, Any]:
     if "node" in clean_deps and not clean_deps["node"].endswith("package-lock.json"):
         raise ManifestError("dependencies.node must be a package-lock.json")
     if preview is None and any(tests[s] for s in NEEDS_APP):
-        raise ManifestError("api, browser and postman tests need a preview: say how the app starts")
-    return {"preview": preview, "tests": tests, "dependencies": clean_deps, "declared": True}
+        raise ManifestError("api, browser, postman and performance tests need a preview: say how the app starts")
+    return {"preview": preview, "tests": tests, "dependencies": clean_deps, "declared": True,
+            "performance": load_plan(raw.get("performance"))}
+
+
+def load_plan(raw: Any) -> dict[str, Any]:
+    """The load and the targets: within the platform's caps; targets are optional (without them, numbers only)."""
+    raw = raw or {}
+    if not isinstance(raw, dict) or set(raw) - {"users", "spawn_rate", "seconds", "targets"}:
+        raise ManifestError("performance may only have users, spawn_rate, seconds and targets")
+    out: dict[str, Any] = {}
+    for key, cap in LOAD_CAPS.items():
+        value = raw.get(key, LOAD_DEFAULTS[key])
+        if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+            raise ManifestError(f"performance.{key} must be a whole number of at least 1")
+        out[key] = min(value, cap)
+    out["capped"] = [k for k in LOAD_CAPS if isinstance(raw.get(k), int) and raw[k] > LOAD_CAPS[k]]
+    targets = raw.get("targets") or {}
+    if not isinstance(targets, dict) or set(targets) - {"p95_ms", "error_rate"}:
+        raise ManifestError("performance.targets may only have p95_ms and error_rate (percent)")
+    for key, value in targets.items():
+        if not isinstance(value, (int, float)) or isinstance(value, bool) or value < 0:
+            raise ManifestError(f"performance.targets.{key} must be a number")
+    out["targets"] = targets
+    return out
+
+
+def locust_stats(csv_text: str) -> dict[str, Any]:
+    """Locust's own statistics file (--csv): per endpoint and the aggregate."""
+    import csv
+
+    rows = list(csv.DictReader(io.StringIO(csv_text)))
+
+    def num(row: dict, key: str) -> float:
+        try:
+            return float(row.get(key) or 0)
+        except ValueError:
+            return 0.0
+
+    def shape(row: dict) -> dict[str, Any]:
+        requests, failures = num(row, "Request Count"), num(row, "Failure Count")
+        return {"name": row.get("Name") or "", "method": row.get("Type") or "", "requests": int(requests),
+                "failures": int(failures), "error_rate": round(100 * failures / requests, 2) if requests else 0.0,
+                "median_ms": num(row, "Median Response Time"), "p95_ms": num(row, "95%"), "p99_ms": num(row, "99%"),
+                "avg_ms": round(num(row, "Average Response Time"), 1), "rps": round(num(row, "Requests/s"), 2)}
+
+    total = next((r for r in rows if (r.get("Name") or "") == "Aggregated"), None)
+    return {"endpoints": [shape(r) for r in rows if (r.get("Name") or "") != "Aggregated"][:200],
+            "total": shape(total) if total else None}
+
+
+def judge(stats: dict[str, Any], targets: dict[str, Any]) -> list[dict[str, Any]]:
+    """Each target as a test the run reports: passed only when the measured aggregate meets it."""
+    total = stats.get("total")
+    out = []
+    for key, limit in targets.items():
+        measured = total.get(key) if total else None
+        ok = measured is not None and total["requests"] > 0 and measured <= limit
+        unit = "ms" if key.endswith("_ms") else "%"
+        out.append({"suite": "performance", "id": f"performance::{key}", "name": key, "file": "performance",
+                    "status": "passed" if ok else "failed", "seconds": 0.0,
+                    "message": f"measured {measured}{unit}, target at most {limit}{unit}" if measured is not None
+                    else "no requests were measured"})
+    return out
 
 
 PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(\[[A-Za-z0-9,._-]+\])?==([A-Za-z0-9.+!_-]+)"

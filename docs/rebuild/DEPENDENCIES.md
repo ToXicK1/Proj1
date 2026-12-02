@@ -54,6 +54,14 @@ Installed only in `aidlc-testrunner` (built from `infrastructure/docker/testrunn
 | Trivy vulnerability database | as published, recorded per scan | Apache-2.0 (the database repository) | Docker volume `aidlc-trivydb`, one platform-wide copy (about 1.85 GB) | Vulnerability data for Trivy | Downloaded only by the administrator-started job (the one security job with internet access). It aggregates advisories from many sources under their own terms (NVD, GitHub advisories, distribution trackers); used for internal scanning only. |
 | OWASP ZAP | 2.17.0 (`zaproxy/zap-stable:2.17.0`, 2026-11-03) | Apache-2.0 | Its own image (3.75 GB unpacked), started only by the executor | Passive baseline and authorised active scans of the test preview | 2.17.1 was two days old, so 2.17.0 was chosen. Runs as the image's unprivileged user, read-only, 1 GB limit (your decision), on the run's internal network only. Bundles a Java runtime and ZAP add-ons under their own open-source licences. |
 
+## Performance testing (Phase 3d, added 2026-12-02)
+
+| Tool | Version | Licence (SPDX) | Where | Why | Notes |
+|---|---|---|---|---|---|
+| Locust | 2.47.0 | MIT | pip, in `aidlc-testrunner` | Load tests the project writes (`tests.performance` in `aidlc.json`), run headless against the test preview | The platform caps the load (50 users, 50/s ramp-up, 120 s) whatever the manifest asks, and records what it capped. Results come only from Locust's own statistics file. Pulls in gevent, Flask, pyzmq, psutil and their dependencies, all under permissive licences (MIT, BSD, Apache-2.0); pyzmq's bundled libzmq is MPL-2.0 (file-level copyleft; not modified). |
+
+No new package for the UAT gateway: it is the backend image (Starlette and httpx, already listed) run as its own service.
+
 ## Images
 
 | Image | Base | Contents | Notes |

@@ -201,6 +201,8 @@ def _result(db: Session, run: TestRun, result_id: uuid.UUID) -> TestResult:
 def record_result(db: Session, user: User, project_id: uuid.UUID, run_id: uuid.UUID, result_id: uuid.UUID, *,
                   status: str, steps: list[dict[str, str]], notes: str) -> dict[str, Any]:
     _, run = _open_run(db, user, project_id, run_id)
+    if run.kind == "uat":
+        raise AppError(409, "client_answers", "The client answers acceptance scenarios; QA does not record them")
     result = _result(db, run, result_id)
     if status not in RESULT_STATUS:
         raise AppError(422, "invalid_status", "Unknown result")
@@ -273,6 +275,10 @@ def finish_run(db: Session, user: User, project_id: uuid.UUID, run_id: uuid.UUID
         counts[r.status] += 1
     run.summary = {"total": len(results), **counts}
     run.status, run.finished_at = ("aborted" if abort else "completed"), datetime.now(UTC)
+    if run.kind == "uat":
+        from app.qa import uat
+
+        uat.stop_preview(db, project, run, user)
     _audit(db, project, "qa.run_aborted" if abort else "qa.run_completed", user, {"run": run.number,
                                                                                   "commit": run.commit_sha, **counts})
     publish(db, organization_id=project.organization_id, project_id=project.id, kind="qa.run",
@@ -298,7 +304,8 @@ def run_out(db: Session, run: TestRun, *, full: bool = False) -> dict[str, Any]:
     if run.kind == "automated":
         r = run.report or {}
         out["automated"] = {k: r.get(k) for k in ("suites_requested", "suites", "preview", "job_status", "error",
-                                                  "unlinked", "locks", "image", "limits", "files_note")}
+                                                  "unlinked", "locks", "image", "limits", "files_note",
+                                                  "performance")}
         out["automated"]["cases_bound"] = len(r.get("cases") or [])
         if full:
             out["automated"]["tests"] = r.get("tests") or []
@@ -386,14 +393,15 @@ def create_defect(db: Session, user: User, project_id: uuid.UUID, *, title: str,
     return defect_out(db, defect, full=True)
 
 
-def record_reported(db: Session, project: Project, *, title: str, body: dict, source: dict) -> Defect:
+def record_reported(db: Session, project: Project, *, title: str, body: dict, source: dict,
+                    found_in_result: TestResult | None = None) -> Defect:
     """A defect someone outside QA reported (a ticket, the client's test report). It lands on the board as New for
     QA to triage. The caller commits."""
     clean = {k: v for k, v in body.items() if v not in (None, "")}
     clean.setdefault("actual", title)
     clean.setdefault("severity", "medium")
     defect = _new_defect(db, project, title=title[:300] or "Reported defect", body=clean, author=None,
-                         source=source, sources=[source])
+                         source=source, sources=[source], found_in_result=found_in_result)
     _notify(db, project, holders(db, project, QA), f"defect:{defect.item_id}",
             f"A reported defect is waiting for triage: {title[:200]}")
     _audit(db, project, "qa.defect_reported", None, {"item": str(defect.item_id), "source": source})

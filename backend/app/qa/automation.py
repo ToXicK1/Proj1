@@ -32,7 +32,7 @@ from app.qa.models import DependencyFetch, TestEvidence, TestResult, TestRun
 from app.work import service as work
 from app.work.models import WorkItem, WorkItemVersion
 
-SUITES = ("unit", "api", "browser", "postman")
+SUITES = ("unit", "api", "browser", "postman", "performance")
 RUN_WAIT = 1100  # the executor's limit for a run (900 s) plus starting the containers
 FETCH_WAIT = 800
 STORAGE_TRANSPORT: Any = None  # tests hand the fake object store's transport here (the worker has no request)
@@ -125,7 +125,7 @@ def collect(factory: sessionmaker[Session], settings: Any, run_id: uuid.UUID, fi
                        "limits": job.limits if job else {}, "suites": result.get("suites") or {},
                        "preview": result.get("preview") or {}, "tests": tests,
                        "error": result.get("error") or (job.failure if job else "the executor did not answer"),
-                       "locks": result.get("locks") or {}})
+                       "locks": result.get("locks") or {}, "performance": result.get("performance") or {}})
         linked: set[int] = set()
         results: list[TestResult] = []
         for n, case in enumerate(report.get("cases") or []):

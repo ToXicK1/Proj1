@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError } from "../api";
 import { EmptyState, Skeleton, StatusPill, type Tone } from "../components/ui";
-import { type FetchDto, type ReportedTest, type RunDto, qaApi } from "./qaApi";
+import { type FetchDto, type PerformanceDto, type ReportedTest, type RunDto, qaApi } from "./qaApi";
 
 // Automated runs and the dependency fetch (Phase 3b). The executor runs the project's own suites against a preview of
 // the app on a private network with no internet; results come only from the tools' reports. Dependencies reach that
 // offline world only through a fetch an administrator approved.
 
 const problem = (e: unknown) => (e instanceof ApiError ? e.message : "That did not work.");
-export const SUITE_LABEL: Record<string, string> = { unit: "Unit (pytest)", api: "API (pytest)", browser: "Browser (Playwright)", postman: "API collections (Newman)" };
+export const SUITE_LABEL: Record<string, string> = { unit: "Unit (pytest)", api: "API (pytest)", browser: "Browser (Playwright)", postman: "API collections (Newman)", performance: "Performance (Locust)" };
 const SUITE_STATE: Record<string, [string, Tone]> = {
   ran: ["Ran", "success"], not_run: ["Could not run", "error"], not_requested: ["Not asked for", "neutral"], none_declared: ["None in aidlc.json", "neutral"],
 };
@@ -45,6 +45,30 @@ export function StartAutomated({ projectId, onStarted }: { projectId: string; on
   );
 }
 
+/** Locust's own numbers for the load the manifest asked for (capped by the platform), and the targets it set. */
+export function PerformanceReport({ perf }: { perf: PerformanceDto }) {
+  if (!perf.total) return null;
+  const t = perf.total;
+  const rows = [...(perf.endpoints ?? []), { ...t, name: "All requests" }];
+  return (
+    <div className="stack-sm" aria-label="Performance">
+      <p className="small"><strong>Load:</strong> {perf.users} user(s), {perf.spawn_rate}/s ramp-up, {perf.seconds} s
+        {(perf.capped?.length ?? 0) > 0 && <span className="muted"> (capped by the platform: {perf.capped!.join(", ")})</span>}.
+        {" "}<strong>Targets:</strong> {perf.targets?.p95_ms ? `p95 ≤ ${perf.targets.p95_ms} ms` : "no p95 target"}
+        {", "}{perf.targets?.error_rate !== undefined ? `errors ≤ ${perf.targets.error_rate}%` : "no error-rate target"}.</p>
+      <table className="table small" aria-label="Load test results">
+        <thead><tr><th>Endpoint</th><th>Requests</th><th>Errors</th><th>Median</th><th>p95</th><th>p99</th><th>Req/s</th></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={`${r.method}:${r.name}`}><td>{r.method} {r.name}</td><td>{r.requests}</td><td>{r.failures} ({r.error_rate}%)</td>
+              <td>{r.median_ms} ms</td><td>{r.p95_ms} ms</td><td>{r.p99_ms} ms</td><td>{r.rps}</td></tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function AutomatedReport({ projectId, run }: { projectId: string; run: RunDto }) {
   const a = run.automated;
   if (!a) return null;
@@ -70,6 +94,7 @@ export function AutomatedReport({ projectId, run }: { projectId: string; run: Ru
           </tbody>
         </table>
       )}
+      {a.performance && <PerformanceReport perf={a.performance} />}
       {tests.length > 0 && (
         <details>
           <summary>Every test the tools reported ({tests.length})</summary>

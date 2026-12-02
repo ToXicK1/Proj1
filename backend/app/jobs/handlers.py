@@ -95,6 +95,19 @@ def _qa_generate_cases(ctx: JobContext) -> None:
                    finish=ctx.finish_in)
 
 
+def _qa_uat_start(ctx: JobContext) -> None:
+    from app.qa import uat
+
+    uat.collect_start(ctx.factory, uuid.UUID(ctx.payload["preview_id"]), finish=ctx.finish_in)
+
+
+def _qa_signoff_review(ctx: JobContext) -> None:
+    from app.qa import signoff
+
+    signoff.run_review(ctx.factory, ctx.settings, ctx.transport, uuid.UUID(ctx.payload["signoff_id"]),
+                       finish=ctx.finish_in)
+
+
 def _qa_collect_scan(ctx: JobContext) -> None:
     from app.qa import security
 
@@ -126,6 +139,8 @@ HANDLERS: dict[str, Handler] = {
     "qa.collect_fetch": _qa_collect_fetch,
     "qa.generate_cases": _qa_generate_cases,
     "qa.collect_scan": _qa_collect_scan,
+    "qa.signoff_review": _qa_signoff_review,
+    "qa.uat_start": _qa_uat_start,
     "qa.collect_vulndb": _qa_collect_vulndb,
     "codebase.index": _codebase_index,
     "developer_ai.run": _developer_ai,

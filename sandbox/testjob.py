@@ -95,6 +95,7 @@ def execute(job: dict, files: set[str]) -> dict:
         reachable, waited = wait_for(base + preview["health"])
     suites: dict[str, dict] = {}
     tests: list[dict] = []
+    performance: dict = {}
     reports = OUT / "artifacts" / "reports"
     for suite in qashared.SUITES:
         paths = plan["tests"][suite]
@@ -107,6 +108,20 @@ def execute(job: dict, files: set[str]) -> dict:
         if suite in qashared.NEEDS_APP and not reachable:
             suites[suite] = {"state": "not_run", "reason": f"the app did not answer at {preview['health']} "
                                                            f"within {WAIT_SECONDS} seconds"}
+            continue
+        if suite == "performance":
+            load = plan["performance"]
+            prefix = reports / "perf"
+            code, output = run(["locust", "-f", paths[0], "--headless", "-u", str(load["users"]), "-r",
+                                str(load["spawn_rate"]), "-t", f"{load['seconds']}s", "--host", base, "--csv",
+                                str(prefix), "--only-summary", "--exit-code-on-error", "0"], env)
+            stats_file = reports / "perf_stats.csv"
+            stats = qashared.locust_stats(stats_file.read_text(encoding="utf-8")) if stats_file.is_file() else {}
+            tests.extend(qashared.judge(stats, load["targets"]) if stats else [])
+            performance = {**load, **stats}
+            suites[suite] = {"state": "ran", "exit_code": code, "timed_out": code is None, "output": output}
+            if not stats:
+                suites[suite]["reason"] = "Locust reported no statistics"
             continue
         if suite == "postman":
             outputs, codes = [], []
@@ -138,6 +153,7 @@ def execute(job: dict, files: set[str]) -> dict:
         if not found and code not in (0, 5):
             suites[suite]["reason"] = "the tests could not be collected or the run stopped before reporting"
     return {"status": "completed", "plan": plan, "suites": suites, "tests": tests, "locks": locks,
+            "performance": performance,
             "preview": {"declared": preview is not None, "reachable": reachable, "waited_ms": waited}}
 
 

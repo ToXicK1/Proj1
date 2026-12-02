@@ -18,9 +18,40 @@ export interface AutomatedDto {
   suites_requested: string[]; suites: Record<string, SuiteReport> | null; preview: { declared?: boolean; reachable?: boolean; waited_ms?: number } | null;
   job_status: string | null; error: string | null; unlinked: string[] | null; locks: Record<string, string> | null;
   image: string | null; limits: Record<string, unknown> | null; files_note: string | null; cases_bound: number; tests?: ReportedTest[];
+  performance?: PerformanceDto | null;
+}
+export interface LoadStats { name: string; method: string; requests: number; failures: number; error_rate: number; median_ms: number; p95_ms: number; p99_ms: number; avg_ms: number; rps: number }
+export interface PerformanceDto {
+  users?: number; spawn_rate?: number; seconds?: number; capped?: string[]; targets?: { p95_ms?: number; error_rate?: number };
+  endpoints?: LoadStats[]; total?: LoadStats | null;
+}
+export interface Gate { key: string; label: string; passed: boolean; blocking: boolean; detail: string }
+export interface ReportData {
+  commit_sha: string; runs: { number: number; kind: string; title: string; summary: Record<string, number> }[];
+  results: Record<"passed" | "failed" | "blocked" | "skipped", number>; cases_with_results: number; pass_rate: number | null;
+  coverage: { key: string; title: string; cases: number; passing: number }[];
+  open_defects: { key: string; title: string; severity: string; state: string }[];
+  open_findings: { key: string; title: string; severity: string; tool: string }[];
+  performance: { run: number; users: number; seconds: number; total: LoadStats; checks: { name: string; status: string; message: string }[] } | null;
+  uat: { run: number; scenarios: number; accepted: number; not_accepted: { case: string; comment: string }[]; not_answered: number } | null;
+}
+export interface QualityReportDto { commit_sha: string; commit_source: string; data: ReportData; gates: Gate[]; blocked: string[]; id?: string; number?: number; sha256?: string }
+export interface SignOffDto {
+  id: string; number: number; status: "reviewing" | "awaiting_decision" | "approved" | "rejected"; commit_sha: string;
+  report: QualityReportDto; ai_recommendation: { verdict?: string; reasons?: string[]; error?: string; agent?: string };
+  requested_by: string | null; decided_by: string | null; decision_note: string; decided_at: string | null; created_at: string | null;
+}
+export interface UatScenario {
+  id: string; key: string; title: string; why: string | null; before: string | null; steps: TestStep[]; expected: string | null;
+  answer: "accepted" | "not_accepted" | null; comment: string;
+}
+export interface UatDto {
+  id: string; number: number; title: string; status: "in_progress" | "completed" | "aborted"; commit_sha: string;
+  preview: { id: string; status: "starting" | "ready" | "stopped" | "failed" | "expired"; expires_at: string; failure: string; open_url: string | null } | null;
+  scenarios: UatScenario[]; answered: number; total: number;
 }
 export interface RunDto {
-  id: string; number: number; kind: "manual" | "automated"; title: string; status: "in_progress" | "completed" | "aborted";
+  id: string; number: number; kind: "manual" | "automated" | "uat"; title: string; status: "in_progress" | "completed" | "aborted";
   commit_sha: string; commit_source: string; summary: Partial<Record<ResultStatus | "total" | "tests", number>>;
   started_by: string | null; started_at: string | null; finished_at: string | null; results?: ResultDto[];
   automated?: AutomatedDto; evidence?: EvidenceDto[];
@@ -147,6 +178,17 @@ export const qaApi = {
     request<FetchDto>("POST", `${base(p)}/dependencies/${id(f)}/decision`, { approve, note }),
   complete: (p: string, r: string) => request<RunDto>("POST", `${base(p)}/runs/${id(r)}/complete`),
   abort: (p: string, r: string) => request<RunDto>("POST", `${base(p)}/runs/${id(r)}/abort`),
+  qualityReport: (p: string) => request<QualityReportDto>("GET", `${base(p)}/report`),
+  signoffs: (p: string) => request<{ items: SignOffDto[]; can_sign: boolean }>("GET", `${base(p)}/signoffs`),
+  prepareSignoff: (p: string) => request<SignOffDto>("POST", `${base(p)}/signoffs`, {}),
+  decideSignoff: (p: string, s: string, decision: "approve" | "reject", note: string) =>
+    request<SignOffDto>("POST", `${base(p)}/signoffs/${id(s)}/decision`, { decision, note }),
+  startUat: (p: string, body: { title: string; case_ids?: string[]; suite_id?: string; hours: number }) => request<UatDto>("POST", `${base(p)}/uat`, body),
+  uat: (p: string, r: string) => request<UatDto>("GET", `${base(p)}/uat/${id(r)}`),
+  stopUat: (p: string, r: string) => request("POST", `${base(p)}/uat/${id(r)}/stop`),
+  clientUat: (p: string) => request<{ items: UatDto[] }>("GET", `/api/v1/portal/projects/${id(p)}/uat`),
+  answerUat: (p: string, r: string, s: string, body: { accepted: boolean; comment: string; report_problem: boolean }) =>
+    request<UatDto>("PUT", `/api/v1/portal/projects/${id(p)}/uat/${id(r)}/scenarios/${id(s)}`, body),
   board: (p: string, mine = false) => request<BoardDto>("GET", `${base(p)}/defects${mine ? "?mine=true" : ""}`),
   defect: (p: string, d: string) => request<DefectDto>("GET", `${base(p)}/defects/${id(d)}`),
   report: (p: string, body: { title: string; body: Record<string, string>; from_result_id?: string }) =>

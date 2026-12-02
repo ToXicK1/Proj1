@@ -24,7 +24,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
 
-RUN_KIND = ("manual", "automated")
+RUN_KIND = ("manual", "automated", "uat")  # uat: the client's acceptance of scenarios (3d)
 RUN_STATUS = ("in_progress", "completed", "aborted")
 RESULT_STATUS = ("not_run", "passed", "failed", "blocked", "skipped")
 DEFECT_STATE = ("new", "triaged", "assigned", "in_progress", "fixed", "ready_for_retest", "retesting", "closed",
@@ -311,3 +311,76 @@ class VulnerabilityDbUpdate(Base):
     failure: Mapped[str] = mapped_column(String(500), nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+SIGNOFF_STATUS = ("reviewing", "awaiting_decision", "approved", "rejected")
+
+
+class QualityReport(Base):
+    """A quality report for one commit (Phase 3d): computed only from what was recorded (runs, results, defects,
+    findings, performance, UAT) and frozen when made, with its SHA-256, so a sign-off points at exact facts."""
+
+    __tablename__ = "qa_quality_reports"
+    __table_args__ = (UniqueConstraint("project_id", "number", name="uq_qa_quality_report_number"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id"), nullable=False, index=True)
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    commit_sha: Mapped[str] = mapped_column(String(40), nullable=False)
+    commit_source: Mapped[str] = mapped_column(String(80), nullable=False)
+    data: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    gates: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)  # [{key, label, passed, blocking, detail}]
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class SignOff(Base):
+    """QA's sign-off of a commit, three things kept apart: the test facts (the frozen report and its gates), the AI's
+    recommendation (an advisory verdict with reasons, never a decision) and the human QA decision, bound to the commit
+    and the report's hash. The server refuses an approval while a blocking gate fails."""
+
+    __tablename__ = "qa_signoffs"
+    __table_args__ = (
+        UniqueConstraint("project_id", "number", name="uq_qa_signoff_number"),
+        CheckConstraint(f"status in {SIGNOFF_STATUS}", name="status_valid"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    organization_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("organizations.id"), nullable=False)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id"), nullable=False, index=True)
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    report_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("qa_quality_reports.id"), nullable=False)
+    commit_sha: Mapped[str] = mapped_column(String(40), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="reviewing")
+    ai_recommendation: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    decision_note: Mapped[str] = mapped_column(String(2000), nullable=False, default="")
+    requested_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"), nullable=False)
+    decided_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("users.id"), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+UAT_PREVIEW_STATUS = ("starting", "ready", "stopped", "failed")
+
+
+class UatPreview(Base):
+    """A temporary preview of the app for the client's acceptance testing (Phase 3d): one commit, started by QA,
+    reachable only through the platform's UAT gateway by the project's client and team, stopped at its expiry."""
+
+    __tablename__ = "qa_uat_previews"
+    __table_args__ = (CheckConstraint(f"status in {UAT_PREVIEW_STATUS}", name="status_valid"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id"), nullable=False, index=True)
+    run_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("qa_runs.id"), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="starting")
+    commit_sha: Mapped[str] = mapped_column(String(40), nullable=False)
+    target: Mapped[str] = mapped_column(String(200), nullable=False, default="")  # host:port on the UAT network
+    execution_job_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("execution_jobs.id"), nullable=True)
+    failure: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    started_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    stopped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+

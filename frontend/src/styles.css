@@ -2681,3 +2681,6 @@ kbd { font-family: inherit; font-size: 0.8rem; border: 1px solid var(--border); 
 .qw-break { word-break: break-word; max-width: 18rem; }
 .qw-finding .pre { white-space: pre-wrap; }
 
+
+/* Phase 3d: the AI reviewer's recommendation, kept visibly apart from the report's facts. */
+.qa-advice { border-left: 3px solid var(--border-strong); background: var(--surface-sunken); padding: 0.4rem 0.6rem; border-radius: 4px; }

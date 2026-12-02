@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { DependencyFetches } from "../workspace/QaAutomated";
 import { VulnerabilityDatabase } from "../workspace/QaSecurity";
+import { ClientUat } from "./ClientUat";
 import { Link, useSearchParams } from "react-router-dom";
 import { PROFILES, TABS_FOR, type PortalTab } from "./roles";
 import { Avatar, EmptyState, IdentityTag, LiveIndicator, PageHeader, Panel, Skeleton, StatusPill, When } from "../components/ui";
@@ -688,6 +689,7 @@ function Testing({ projectId, data, tick }: { projectId: string; data: Workspace
   const [form, setForm] = useState({ steps: "", expected: "", actual: "", severity: "medium" });
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [uatOpen, setUatOpen] = useState(false);
   const load = useCallback(() => api.portalFeedback(projectId).then((r) => setItems(r.items)), [projectId]);
   useEffect(() => { load().catch((e: unknown) => setError(problem(e))); }, [load, tick]);
   const status = data.phases.flatMap((p) => p.stages).find((s) => s.id === "build_and_test")?.status;
@@ -711,7 +713,8 @@ function Testing({ projectId, data, tick }: { projectId: string; data: Workspace
     <div className="stack">
       {notice && <p role="status" className="notice">{notice}</p>}
       {error && <p role="alert" className="error">{error}</p>}
-      {!open && <p className="muted">Testing has not opened yet.</p>}
+      {data.role === "project_owner" && <ClientUat projectId={projectId} tick={tick} onOpen={setUatOpen} />}
+      {!open && !uatOpen && <p className="muted">Testing has not opened yet.</p>}
       {open && data.role === "project_owner" && (
         <form className="stack-sm" onSubmit={(e) => {
           e.preventDefault();

@@ -8,9 +8,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth.deps import CsrfCaller, CurrentCaller, DbSession
 from app.jobs.api import queue
-from app.qa import automation, generation, review, security, service, workbench
+from app.qa import automation, generation, review, security, service, signoff, uat, workbench
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/qa", tags=["qa"])
+# The client's side of acceptance testing, under the portal (Phase 3d).
+portal_router = APIRouter(prefix="/api/v1/portal/projects/{project_id}/uat", tags=["qa"])
 
 
 class RunIn(BaseModel):
@@ -107,6 +109,98 @@ class FindingIn(BaseModel):
     category: str = Field(default="other", max_length=16)
     location: str = Field(default="", max_length=500)
     description: str = Field(default="", max_length=8000)
+
+
+class SignOffIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    change_set_id: uuid.UUID | None = None
+
+
+class DecisionOnSignOff(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    decision: str = Field(pattern="^(approve|reject)$")
+    note: str = Field(default="", max_length=2000)
+
+
+class UatIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(default="", max_length=200)
+    case_ids: list[uuid.UUID] = Field(default_factory=list, max_length=200)
+    suite_id: uuid.UUID | None = None
+    change_set_id: uuid.UUID | None = None
+    hours: int = Field(default=2, ge=1, le=4)
+
+
+class UatAnswerIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    accepted: bool
+    comment: str = Field(default="", max_length=4000)
+    report_problem: bool = False
+
+
+@router.post("/uat", status_code=202)
+def start_uat(project_id: uuid.UUID, body: UatIn, request: Request, tasks: BackgroundTasks, caller: CsrfCaller,
+              db: DbSession) -> dict:
+    """QA opens acceptance testing: the client's scenarios and a temporary preview of the app."""
+    out, preview_id = uat.start(db, request.app.state.settings, caller.user, project_id, title=body.title,
+                                case_ids=body.case_ids, suite_id=body.suite_id, change_set_id=body.change_set_id,
+                                hours=body.hours)
+    queue(request, tasks, db, "qa.uat_start", {"preview_id": str(preview_id)}, dedupe_key=f"qa-uat:{preview_id}",
+          project_id=project_id)
+    return out
+
+
+@router.get("/uat/{run_id}")
+def uat_view(project_id: uuid.UUID, run_id: uuid.UUID, request: Request, caller: CurrentCaller,
+             db: DbSession) -> dict:
+    project, _ = service._readable(db, caller.user, project_id)
+    return uat.run_view(db, request.app.state.settings, service._run(db, project, run_id))
+
+
+@router.post("/uat/{run_id}/stop")
+def stop_uat(project_id: uuid.UUID, run_id: uuid.UUID, caller: CsrfCaller, db: DbSession) -> dict:
+    return uat.stop(db, caller.user, project_id, run_id)
+
+
+@portal_router.get("")
+def client_uat(project_id: uuid.UUID, request: Request, caller: CurrentCaller, db: DbSession) -> dict:
+    return uat.client_view(db, request.app.state.settings, caller.user, project_id)
+
+
+@portal_router.put("/{run_id}/scenarios/{result_id}")
+def client_answer(project_id: uuid.UUID, run_id: uuid.UUID, result_id: uuid.UUID, body: UatAnswerIn,
+                  request: Request, caller: CsrfCaller, db: DbSession) -> dict:
+    """The client accepts or does not accept one scenario: input, not an approval."""
+    return uat.answer(db, request.app.state.settings, caller.user, project_id, run_id, result_id,
+                      accepted=body.accepted, comment=body.comment, report_problem=body.report_problem)
+
+
+@router.get("/report")
+def quality_report(project_id: uuid.UUID, caller: CurrentCaller, db: DbSession,
+                   change_set_id: uuid.UUID | None = None) -> dict:
+    """The quality report as it stands now for the build (not frozen)."""
+    return signoff.current_report(db, caller.user, project_id, change_set_id)
+
+
+@router.get("/signoffs")
+def signoffs(project_id: uuid.UUID, caller: CurrentCaller, db: DbSession) -> dict:
+    return signoff.listing(db, caller.user, project_id)
+
+
+@router.post("/signoffs", status_code=202)
+def prepare_signoff(project_id: uuid.UUID, body: SignOffIn, request: Request, tasks: BackgroundTasks,
+                    caller: CsrfCaller, db: DbSession) -> dict:
+    """The report is frozen and the AI's advisory review queued; a QA professional then decides."""
+    out, signoff_id = signoff.prepare(db, caller.user, project_id, change_set_id=body.change_set_id)
+    queue(request, tasks, db, "qa.signoff_review", {"signoff_id": str(signoff_id)},
+          dedupe_key=f"qa-signoff:{signoff_id}", project_id=project_id)
+    return out
+
+
+@router.post("/signoffs/{signoff_id}/decision")
+def decide_signoff(project_id: uuid.UUID, signoff_id: uuid.UUID, body: DecisionOnSignOff, caller: CsrfCaller,
+                   db: DbSession) -> dict:
+    return signoff.decide(db, caller.user, project_id, signoff_id, decision=body.decision, note=body.note)
 
 
 @router.get("/security")
