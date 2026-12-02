@@ -390,7 +390,7 @@ def _record_format(stage: Stage) -> str:
         fields = ", ".join(f"{f.name}{' (required)' if f.required else ''}"
                            + (f" one of {'/'.join(f.choices)}" if f.choices else "")
                            + (" as a list of texts" if f.type == "list" else "")
-                           + (" as JSON" if f.type == "json" else "") for f in kind.fields)
+                           + (" as JSON" if f.type in ("json", "diagram") else "") for f in kind.fields)
         need = dict(stage.records_min).get(key)
         import json
 

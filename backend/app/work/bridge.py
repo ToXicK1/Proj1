@@ -84,9 +84,13 @@ def propose_from_output(db: Session, *, project: Project, stage_execution_id: uu
             if not title:
                 skipped += 1
                 continue
-            item = work.propose(db, project, department, agent=agent, kind=kind_key, title=title, body=body,
-                                sources=[{"stage": stage_key, "artifact_version": str(artifact_version_id),
-                                          "output_key": output_key}])
+            try:
+                item = work.propose(db, project, department, agent=agent, kind=kind_key, title=title, body=body,
+                                    sources=[{"stage": stage_key, "artifact_version": str(artifact_version_id),
+                                              "output_key": output_key}])
+            except AppError:  # refused before anything was written, e.g. a diagram naming an unknown component
+                skipped += 1
+                continue
             item.stage_execution_id = stage_execution_id
             made += 1
     if made or skipped:

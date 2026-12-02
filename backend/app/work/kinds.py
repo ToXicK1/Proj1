@@ -6,13 +6,15 @@ Fields are checked on every version. Kinds for the other departments are added w
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.work import diagrams
+
 TEXT_MAX = 20_000
 
 
 @dataclass(frozen=True)
 class Field:
     name: str
-    type: str  # text, enum, list (of strings), int, json, steps (test steps)
+    type: str  # text, enum, list (of strings), int, json, steps (test steps), diagram (app.work.diagrams)
     required: bool = False
     choices: tuple[str, ...] = ()
 
@@ -137,10 +139,10 @@ KINDS: dict[str, Kind] = {k.key: k for k in (
         Field("related_requirements", "text"),
     )),
     Kind("architecture_diagram", SA, "AR", "Architecture diagram", (
-        Field("diagram_type", "enum", required=True, choices=("system_context", "high_level", "component",
-                                                              "deployment", "data_flow", "integration",
+        Field("diagram_type", "enum", required=True, choices=("system_context", "container", "component",
+                                                              "high_level", "deployment", "data_flow", "integration",
                                                               "service_interaction")),
-        Field("diagram", "json", required=True),
+        Field("diagram", "diagram", required=True),  # drawn in the Architecture Studio (C4)
         Field("notes", "text"),
     )),
     Kind("data_entity", SA, "ENT", "Data entity", (
@@ -269,7 +271,7 @@ KINDS: dict[str, Kind] = {k.key: k for k in (
     )),
     Kind("process_flow", BA, "PF", "Process flow", (
         Field("flow_type", "enum", required=True, choices=("as_is", "to_be", "user_workflow", "decision")),
-        Field("diagram", "json", required=True),  # {"nodes": [...], "edges": [...]} as the editor saves it
+        Field("diagram", "diagram", required=True),  # {"nodes": [...], "edges": [...]} as the editor saves it
     )),
 )}
 
@@ -313,6 +315,8 @@ def validate(kind: Kind, body: dict[str, Any]) -> dict[str, Any]:
             problems.append(f"'{f.name}' must be a list of up to 100 steps, each with an action and what to expect")
         elif f.type == "json" and len(str(value)) > 500_000:
             problems.append(f"'{f.name}' is too large")
+        elif f.type == "diagram":
+            problems += diagrams.problems(value, body.get("diagram_type"), c4=kind.key == "architecture_diagram")
         out[f.name] = value
     if problems:
         raise InvalidBody(problems)
@@ -334,6 +338,8 @@ def example(kind: Kind) -> dict[str, Any]:
             out[f.name] = f"<{f.name.replace('_', ' ')}>"
         elif f.type == "steps":
             out[f.name] = [{"action": "<what the tester does>", "expected": "<what should happen>"}]
+        elif f.type == "diagram":
+            out[f.name] = diagrams.EXAMPLES[kind.key]
         elif f.type == "json" and f.name in JSON_EXAMPLES:
             out[f.name] = JSON_EXAMPLES[f.name]
     return out

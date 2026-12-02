@@ -6,7 +6,7 @@ export interface AttachmentDto {
 
 export type Provenance = "confirmed" | "assumption" | "ai_suggestion" | "open_question" | "system_draft";
 
-export interface KindFieldDto { name: string; type: "text" | "enum" | "list" | "int" | "json" | "steps"; required: boolean; choices: string[] }
+export interface KindFieldDto { name: string; type: "text" | "enum" | "list" | "int" | "json" | "steps" | "diagram"; required: boolean; choices: string[] }
 export interface KindDto { key: string; department: string; prefix: string; label: string; fields: KindFieldDto[] }
 
 export interface VersionDto {

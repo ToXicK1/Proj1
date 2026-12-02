@@ -258,7 +258,7 @@ Packages (verified 2026-12-02; each release at least two weeks old):
 | @xyflow/react (React Flow) | 12.3.6, already installed | MIT | 13.x is under three weeks old; stay on 12 |
 | mermaid | 11.17.2 (2026-08-25) | MIT | Rendered in the browser, never through a public endpoint. **Substitution:** 12.x adds `elkjs` (EPL-2.0 or GPL-3.0), which the licence policy would need your approval for; 11.17.2 does not depend on it |
 | swagger-ui-react | 5.35.0 (2026-11-13) | Apache-2.0 | React 18 supported. Its install-time analytics (`@scarf/scarf`) is switched off, the public online validator (`validatorUrl`) is switched off, and "Try it out" is off: specs are given as data, nothing is fetched |
-| @dagrejs/dagre | 3.1.3 (2026-10-24) | MIT | Automatic layout of AI-drafted diagrams |
+| @dagrejs/dagre | 1.1.4, already installed | MIT | Automatic layout. The plan first named 3.1.3; the version the Codebase Explorer already uses does the job, so there is one copy |
 
 | Slice | Content | Exit check |
 |---|---|---|

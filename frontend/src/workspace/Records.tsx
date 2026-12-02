@@ -2,9 +2,11 @@ import { Suspense, lazy, useCallback, useContext, useEffect, useMemo, useState }
 import { ApiError } from "../api";
 import { EmptyState, IdentityTag, Skeleton, StatusPill } from "../components/ui";
 import { PROVENANCE_LABEL, STATUS_LABEL } from "./modules";
+import { compareDiagrams, isC4 } from "../architecture/c4";
 import { SelectedRecord } from "./Assistant";
 import { SectionsEditor, asSections, toMarkdown } from "./SectionsEditor";
 
+const C4Canvas = lazy(() => import("../architecture/C4Canvas").then((m) => ({ default: m.C4Canvas })));
 const FlowEditor = lazy(() => import("./FlowEditor").then((m) => ({ default: m.FlowEditor })));
 import { type AttachmentDto, type ItemDto, type KindDto, type KindFieldDto, type Provenance, workApi } from "./workApi";
 
@@ -152,7 +154,9 @@ export function Records({ projectId, department, kinds, all, onSubmitted }: {
   );
 }
 
-function FieldInput({ field, value, onChange }: { field: KindFieldDto; value: unknown; onChange: (v: unknown) => void }) {
+function FieldInput({ field, kind, body, value, onChange }: {
+  field: KindFieldDto; kind: string; body: Record<string, unknown>; value: unknown; onChange: (v: unknown) => void;
+}) {
   const label = `${human(field.name)}${field.required ? " (required)" : ""}`;
   if (field.type === "enum") {
     return (
@@ -182,11 +186,12 @@ function FieldInput({ field, value, onChange }: { field: KindFieldDto; value: un
   if (field.type === "json" && field.name === "sections") {
     return <fieldset><legend>{label}</legend><SectionsEditor value={value} onChange={onChange} /></fieldset>;
   }
-  if (field.type === "json" && field.name === "diagram") {
+  if (field.type === "diagram") {
+    const c4 = kind === "architecture_diagram" && (value === undefined || isC4(value));  // a stored process flow keeps its editor
     return (
       <fieldset><legend>{label}</legend>
         <Suspense fallback={<p className="muted small">Loading the diagram editor…</p>}>
-          <FlowEditor value={value} onChange={onChange} />
+          {c4 ? <C4Canvas value={value} diagramType={body.diagram_type} onChange={onChange} /> : <FlowEditor value={value} onChange={onChange} />}
         </Suspense>
       </fieldset>
     );
@@ -261,7 +266,7 @@ function RecordForm({ kinds, initial, onSave, onCancel }: {
       )}
       <label>Title (required)<input value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} /></label>
       {def?.fields.map((f) => (
-        <FieldInput key={f.name} field={f} value={body[f.name]} onChange={(v) => setBody((b) => {
+        <FieldInput key={f.name} field={f} kind={kind} body={body} value={body[f.name]} onChange={(v) => setBody((b) => {
           const next = { ...b };
           if (v === undefined || v === "") delete next[f.name]; else next[f.name] = v;
           return next;
@@ -290,7 +295,8 @@ function Value({ value, field }: { value: unknown; field?: string }) {
       <section key={i}><h4>{sec.heading}</h4><p className="prewrap">{sec.content}</p></section>))}</div>;
   }
   if (field === "diagram") {
-    return <Suspense fallback={<p className="muted small">Loading the diagram…</p>}><FlowEditor value={value} readOnly /></Suspense>;
+    return <Suspense fallback={<p className="muted small">Loading the diagram…</p>}>
+      {isC4(value) ? <C4Canvas value={value} readOnly /> : <FlowEditor value={value} readOnly />}</Suspense>;
   }
   if (Array.isArray(value) && value.every((v) => typeof v === "string")) {
     return <ul>{(value as string[]).map((v, i) => <li key={i}>{v}</li>)}</ul>;
@@ -417,7 +423,10 @@ export function RecordDetail({ projectId, itemId, kinds, onChange, onClose }: {
             <div className="table-wrap">
               <table aria-label={`Changes from v${compareWith} to v${item.version}`}>
                 <thead><tr><th>Field</th><th>v{compareWith}</th><th>v{item.version}</th></tr></thead>
-                <tbody>{diff.length === 0 ? <tr><td colSpan={3}>No differences.</td></tr> : diff.map((d) => (
+                <tbody>{diff.length === 0 ? <tr><td colSpan={3}>No differences.</td></tr> : diff.map((d) => isC4(d.before) && isC4(d.after) ? (
+                  <tr key={d.field}><td>{human(d.field)}</td><td colSpan={2}><ul className="list">
+                    {compareDiagrams(d.before, d.after).map((c, i) => <li key={i}>{human(c.what)}: {c.text}</li>)}</ul></td></tr>
+                ) : (
                   <tr key={d.field}><td>{human(d.field)}</td><td><Value value={d.before} /></td><td><Value value={d.after} /></td></tr>
                 ))}</tbody>
               </table>

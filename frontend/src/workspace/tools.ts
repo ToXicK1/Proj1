@@ -27,7 +27,10 @@ export const ROLE_SPACES: Record<string, RoleSpace> = {
   business_analyst: { overview: overview("business_analyst", "Requirements overview",
     "The AI's drafts, requirements, user stories, BRD and SRS, the assistant and work to review"), tools: [] },
   solution_architect: { overview: overview("solution_architect", "Architecture overview",
-    "The AI's drafts, architecture records, decisions, APIs and data models"), tools: [] },
+    "The AI's drafts, architecture records, decisions, APIs and data models"), tools: [
+    { name: "Architecture Studio", what: "C4 diagrams with versions, linked to the components, and their review",
+      to: (p) => `/projects/${encodeURIComponent(p)}/architecture-studio` },
+  ] },
   ui_ux_designer: { overview: overview("ui_ux_designer", "Design overview",
     "The AI's drafts, screens, flows and design records"), tools: [] },
   qa_security: {

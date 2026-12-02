@@ -26,6 +26,7 @@ from app.core.db import uuid7
 from app.core.errors import AppError, not_found
 from app.notifications.models import Notification
 from app.projects.models import Project
+from app.work import diagrams
 from app.work.kinds import KINDS, InvalidBody, validate
 from app.work.models import (
     LINK_TYPES,
@@ -141,11 +142,25 @@ def _checked(kind_key: str, department: str, title: str, body: dict, provenance:
         raise AppError(422, "invalid_body", "The record has problems", problems=exc.problems) from exc
 
 
+def _check_components(db: Session, project_id: uuid.UUID, kind: str, body: dict) -> None:
+    """A diagram's shapes may only stand for component records of the same project."""
+    if kind != "architecture_diagram":
+        return
+    named = diagrams.component_keys(body.get("diagram"))
+    known = set(db.execute(select(WorkItem.key).where(
+        WorkItem.project_id == project_id, WorkItem.kind == "component", WorkItem.key.in_(named))).scalars()) \
+        if named else set()
+    if named - known:
+        raise AppError(422, "invalid_body", "The record has problems", problems=[
+            f"{key} is not a component of this project" for key in sorted(named - known)])
+
+
 def create(db: Session, user: User, project_id: uuid.UUID, department: str, *, kind: str, title: str, body: dict,
            provenance: str = "confirmed", reason: str = "", kickoff: bool = False) -> dict[str, Any]:
     project, _ = _scope(db, user, project_id)
     _require_editor(db, user, project, _department(department))
     clean = _checked(kind, department, title, body, provenance)
+    _check_components(db, project.id, kind, clean)
     if provenance in ("ai_suggestion", "system_draft"):
         raise AppError(422, "invalid_provenance", "Only the AI proposes suggestions and only the platform drafts")
     if kind == "project_brief":
@@ -176,6 +191,7 @@ def propose(db: Session, project: Project, department: str, *, agent: str, kind:
             sources: list[dict]) -> WorkItem:
     """An AI proposal. Called by the engine only, never from an HTTP request. The caller commits."""
     clean = _checked(kind, department, title, body, "ai_suggestion")
+    _check_components(db, project.id, kind, clean)
     item = WorkItem(id=uuid7(), organization_id=project.organization_id, project_id=project.id,
                     department=department, kind=kind, key=_next_key(db, project.id, KINDS[kind].prefix),
                     title=title.strip(), status="draft", provenance="ai_suggestion")
@@ -216,6 +232,7 @@ def update(db: Session, user: User, project_id: uuid.UUID, item_id: uuid.UUID, *
     new_title = (title if title is not None else current.title).strip()
     clean = _checked(item.kind, item.department, new_title, body if body is not None else current.body,
                      new_provenance)
+    _check_components(db, project.id, item.kind, clean)
     if _sha(new_title, clean, new_provenance) == current.sha256:
         raise AppError(409, "unchanged", "Nothing changed")
     validating = item.kind == "project_intake" and clean.get("validation") == "validated" \
