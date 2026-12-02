@@ -95,6 +95,18 @@ def _qa_generate_cases(ctx: JobContext) -> None:
                    finish=ctx.finish_in)
 
 
+def _qa_collect_scan(ctx: JobContext) -> None:
+    from app.qa import security
+
+    security.collect_scan(ctx.factory, uuid.UUID(ctx.payload["scan_id"]), finish=ctx.finish_in)
+
+
+def _qa_collect_vulndb(ctx: JobContext) -> None:
+    from app.qa import security
+
+    security.collect_database(ctx.factory, uuid.UUID(ctx.payload["update_id"]), finish=ctx.finish_in)
+
+
 def _qa_collect_fetch(ctx: JobContext) -> None:
     from app.qa import automation
 
@@ -113,6 +125,8 @@ HANDLERS: dict[str, Handler] = {
     "qa.collect_run": _qa_collect_run,
     "qa.collect_fetch": _qa_collect_fetch,
     "qa.generate_cases": _qa_generate_cases,
+    "qa.collect_scan": _qa_collect_scan,
+    "qa.collect_vulndb": _qa_collect_vulndb,
     "codebase.index": _codebase_index,
     "developer_ai.run": _developer_ai,
     "work.meeting_analysis": _meeting_analysis,

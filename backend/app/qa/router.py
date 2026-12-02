@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth.deps import CsrfCaller, CurrentCaller, DbSession
 from app.jobs.api import queue
-from app.qa import automation, generation, review, service, workbench
+from app.qa import automation, generation, review, security, service, workbench
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/qa", tags=["qa"])
 
@@ -84,6 +84,77 @@ def _queue_generation(request: Request, tasks: BackgroundTasks, db: DbSession, p
     queue(request, tasks, db, "qa.generate_cases", {"generation_id": str(row.id)},
           dedupe_key=f"qa-generation:{row.id}", project_id=project_id)
     return generation.generation_out(db, row)
+
+
+class ScanIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kinds: list[str] = Field(min_length=1, max_length=3)
+    active: bool = False
+    reason: str = Field(default="", max_length=1000)  # required for an active scan: you authorise it, recorded
+    change_set_id: uuid.UUID | None = None
+
+
+class TriageIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: str = Field(max_length=16)
+    note: str = Field(default="", max_length=2000)
+
+
+class FindingIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(min_length=1, max_length=300)
+    severity: str = Field(max_length=16)
+    category: str = Field(default="other", max_length=16)
+    location: str = Field(default="", max_length=500)
+    description: str = Field(default="", max_length=8000)
+
+
+@router.get("/security")
+def security_overview(project_id: uuid.UUID, caller: CurrentCaller, db: DbSession) -> dict:
+    return security.overview(db, caller.user, project_id)
+
+
+@router.post("/security/scans", status_code=202)
+def start_scan(project_id: uuid.UUID, body: ScanIn, request: Request, tasks: BackgroundTasks, caller: CsrfCaller,
+               db: DbSession) -> dict:
+    """QA scans a commit: dependencies and secrets (Trivy, offline), the running app (ZAP on a private network)."""
+    out, scan_id = security.start_scan(db, caller.user, project_id, kinds=body.kinds, active=body.active,
+                                       reason=body.reason, change_set_id=body.change_set_id)
+    queue(request, tasks, db, "qa.collect_scan", {"scan_id": str(scan_id)}, dedupe_key=f"qa-scan:{scan_id}",
+          project_id=project_id)
+    return out
+
+
+@router.post("/security/findings", status_code=201)
+def record_finding(project_id: uuid.UUID, body: FindingIn, caller: CsrfCaller, db: DbSession) -> dict:
+    return security.manual_finding(db, caller.user, project_id, title=body.title, severity=body.severity,
+                                   category=body.category, location=body.location, description=body.description)
+
+
+@router.post("/security/findings/{finding_id}/triage")
+def triage_finding(project_id: uuid.UUID, finding_id: uuid.UUID, body: TriageIn, caller: CsrfCaller,
+                   db: DbSession) -> dict:
+    return security.triage(db, caller.user, project_id, finding_id, status=body.status, note=body.note)
+
+
+@router.post("/security/findings/{finding_id}/defect", status_code=201)
+def finding_defect(project_id: uuid.UUID, finding_id: uuid.UUID, caller: CsrfCaller, db: DbSession) -> dict:
+    return security.raise_defect(db, caller.user, project_id, finding_id)
+
+
+@router.get("/security/database")
+def vulnerability_database(project_id: uuid.UUID, caller: CurrentCaller, db: DbSession) -> dict:
+    return security.database_status(db, caller.user, project_id)
+
+
+@router.post("/security/database", status_code=202)
+def update_database(project_id: uuid.UUID, request: Request, tasks: BackgroundTasks, caller: CsrfCaller,
+                    db: DbSession) -> dict:
+    """An administrator downloads the vulnerability database: the only security job with internet access."""
+    out, update_id = security.request_database_update(db, caller.user, project_id)
+    queue(request, tasks, db, "qa.collect_vulndb", {"update_id": str(update_id)}, dedupe_key=f"qa-vulndb:{update_id}",
+          project_id=project_id)
+    return out
 
 
 @router.get("/generations")

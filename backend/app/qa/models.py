@@ -211,3 +211,103 @@ class TestGeneration(Base):
     failure: Mapped[str] = mapped_column(String(500), nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+SCAN_STATUS = ("running", "completed", "failed")
+FINDING_TOOL = ("trivy", "zap", "manual")
+FINDING_CATEGORY = ("vulnerability", "secret", "web", "other")
+SEVERITY = ("critical", "high", "medium", "low", "info", "unknown")
+FINDING_STATUS = ("open", "confirmed", "false_positive", "accepted_risk", "fixed")
+
+
+class SecurityScan(Base):
+    """One security scan of a commit (Phase 3c): Trivy on the repository (dependencies, secrets), offline against the
+    organization's vulnerability database, and/or ZAP against the test preview of the app on a private network. An
+    active (attacking) ZAP scan carries who authorised it and why."""
+
+    __tablename__ = "qa_security_scans"
+    __table_args__ = (
+        UniqueConstraint("project_id", "number", name="uq_qa_security_scan_number"),
+        CheckConstraint(f"status in {SCAN_STATUS}", name="status_valid"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    organization_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("organizations.id"), nullable=False)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id"), nullable=False, index=True)
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="running")
+    commit_sha: Mapped[str] = mapped_column(String(40), nullable=False)
+    commit_source: Mapped[str] = mapped_column(String(80), nullable=False)
+    kinds: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)  # dependencies, secrets, web
+    active: Mapped[bool] = mapped_column(nullable=False, default=False)
+    active_reason: Mapped[str] = mapped_column(String(1000), nullable=False, default="")
+    authorised_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("users.id"), nullable=True)
+    database: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)  # the vulnerability DB version used
+    execution_job_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("execution_jobs.id"), nullable=True)
+    summary: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    report: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    failure: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    started_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"), nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class SecurityFinding(Base):
+    """A security finding, tracked across scans by its fingerprint (tool, rule, location): a scan that sees it again
+    updates it instead of adding a new one. Secret values are never stored, only the rule, file and line. QA triages."""
+
+    __tablename__ = "qa_findings"
+    __table_args__ = (
+        UniqueConstraint("project_id", "fingerprint", name="uq_qa_finding_fingerprint"),
+        CheckConstraint(f"tool in {FINDING_TOOL}", name="tool_valid"),
+        CheckConstraint(f"category in {FINDING_CATEGORY}", name="category_valid"),
+        CheckConstraint(f"severity in {SEVERITY}", name="severity_valid"),
+        CheckConstraint(f"status in {FINDING_STATUS}", name="status_valid"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id"), nullable=False, index=True)
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    tool: Mapped[str] = mapped_column(String(16), nullable=False)
+    category: Mapped[str] = mapped_column(String(16), nullable=False)
+    rule_id: Mapped[str] = mapped_column(String(120), nullable=False)  # CVE-…, a secret rule, a ZAP plugin id
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    severity: Mapped[str] = mapped_column(String(16), nullable=False)
+    location: Mapped[str] = mapped_column(String(500), nullable=False)  # package@version · file:line · URL
+    fixed_version: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    references: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="open")
+    triage_note: Mapped[str] = mapped_column(String(2000), nullable=False, default="")
+    triaged_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("users.id"), nullable=True)
+    defect_item_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("work_items.id"), nullable=True)
+    first_scan_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("qa_security_scans.id"), nullable=True)
+    last_scan_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("qa_security_scans.id"), nullable=True)
+    seen_in_latest: Mapped[bool] = mapped_column(nullable=False, default=True)
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+DB_UPDATE_STATUS = ("queued", "succeeded", "failed")
+
+
+class VulnerabilityDbUpdate(Base):
+    """A download of the organization's Trivy vulnerability database: started by an administrator, the only security
+    job with internet access. Scans run offline against the latest successful download and record its version."""
+
+    __tablename__ = "qa_vulndb_updates"
+    __table_args__ = (CheckConstraint(f"status in {DB_UPDATE_STATUS}", name="status_valid"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    organization_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("organizations.id"), nullable=False,
+                                                       index=True)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id"), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")
+    requested_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"), nullable=False)
+    execution_job_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("execution_jobs.id"), nullable=True)
+    metadata_: Mapped[dict] = mapped_column("metadata", JSONB, nullable=False, default=dict)
+    failure: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -92,6 +92,7 @@ services:
       AIDLC_DATABASE_URL: postgresql+pg8000://aidlc:aidlc@db:5432/aidlc
       AIDLC_RUNNER_IMAGE: aidlc-runner:latest
       AIDLC_TESTRUNNER_IMAGE: aidlc-testrunner:latest
+      AIDLC_ZAP_IMAGE: zaproxy/zap-stable:2.17.0
     depends_on:
       api:
         condition: service_started  # the API applies migrations first
@@ -122,6 +123,14 @@ services:
       context: .
       dockerfile: infrastructure/docker/testrunner.Dockerfile
     image: aidlc-testrunner:latest
+    network_mode: none
+    entrypoint: ["true"]
+    restart: "no"
+
+  # OWASP ZAP for QA's web scans (Phase 3c), pinned; pulled once, then only the executor starts containers from it,
+  # on a run's private internal network, against that run's preview of the app.
+  zap:
+    image: zaproxy/zap-stable:2.17.0
     network_mode: none
     entrypoint: ["true"]
     restart: "no"

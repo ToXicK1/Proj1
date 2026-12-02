@@ -91,9 +91,37 @@ export interface GenerationsDto {
 }
 export interface LibraryDto { cases: LibraryCase[]; requirements: { id: string; key: string; title: string; kind: string }[]; can_edit: boolean }
 
+export type Severity = "critical" | "high" | "medium" | "low" | "info" | "unknown";
+export type FindingStatus = "open" | "confirmed" | "false_positive" | "accepted_risk" | "fixed";
+export interface FindingDto {
+  id: string; key: string; tool: "trivy" | "zap" | "manual"; category: "vulnerability" | "secret" | "web" | "other";
+  rule_id: string; title: string; severity: Severity; location: string; fixed_version: string; description: string;
+  references: string[]; status: FindingStatus; triage_note: string; triaged_by: string | null; defect: string | null;
+  seen_in_latest: boolean; updated_at: string | null;
+}
+export interface ScanDto {
+  id: string; number: number; status: "running" | "completed" | "failed"; commit_sha: string; commit_source: string;
+  kinds: string[]; active: boolean; active_reason: string; authorised_by: string | null; started_by: string | null;
+  database: Record<string, unknown>; summary: { findings?: number; new?: number; reopened?: number; by_severity?: Record<string, number>; by_tool?: Record<string, number> };
+  report: { web?: { status?: string; mode?: string; error?: string }; job_status?: string }; failure: string;
+  started_at: string | null; finished_at: string | null;
+}
+export interface DbUpdateDto { id: string; status: "queued" | "succeeded" | "failed"; metadata: Record<string, unknown>; failure: string; created_at: string | null; finished_at: string | null }
+export interface SecurityDto {
+  findings: FindingDto[]; scans: ScanDto[]; database: DbUpdateDto | null; open_by_severity: Record<Severity, number>; can_scan: boolean;
+}
+
 const base = (p: string) => `/api/v1/projects/${encodeURIComponent(p)}/qa`;
 const id = encodeURIComponent;
 export const qaApi = {
+  security: (p: string) => request<SecurityDto>("GET", `${base(p)}/security`),
+  startScan: (p: string, body: { kinds: string[]; active: boolean; reason: string }) => request<ScanDto>("POST", `${base(p)}/security/scans`, body),
+  triage: (p: string, f: string, status: FindingStatus, note: string) => request<FindingDto>("POST", `${base(p)}/security/findings/${id(f)}/triage`, { status, note }),
+  findingDefect: (p: string, f: string) => request<FindingDto>("POST", `${base(p)}/security/findings/${id(f)}/defect`),
+  recordFinding: (p: string, body: { title: string; severity: Severity; category: string; location: string; description: string }) =>
+    request<FindingDto>("POST", `${base(p)}/security/findings`, body),
+  database: (p: string) => request<{ current: DbUpdateDto | null; latest: DbUpdateDto | null; can_update: boolean }>("GET", `${base(p)}/security/database`),
+  updateDatabase: (p: string) => request<DbUpdateDto>("POST", `${base(p)}/security/database`),
   generations: (p: string) => request<GenerationsDto>("GET", `${base(p)}/generations`),
   generation: (p: string, g: string) => request<GenerationDto>("GET", `${base(p)}/generations/${id(g)}`),
   generate: (p: string, body: { package_id?: string; requirement_ids: string[]; categories: string[] }) =>
@@ -168,4 +196,8 @@ export const CASE_STATE: Record<CaseState, [string, "info" | "pending" | "succes
 /** Only reviewed and approved cases run; AI drafts and BA proposals wait for QA's approval. */
 export const runnable = (state: CaseState) => state === "reviewed" || state === "approved";
 export const approvable = (state: CaseState) => state === "ai_draft" || state === "ba_proposal";
+
+/** Findings worth attention first: open or confirmed, then by severity. */
+export const SEVERITY_ORDER: Severity[] = ["critical", "high", "medium", "low", "info", "unknown"];
+export const NEEDS_REASON: FindingStatus[] = ["false_positive", "accepted_risk"];
 

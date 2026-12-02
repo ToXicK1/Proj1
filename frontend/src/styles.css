@@ -2677,4 +2677,7 @@ kbd { font-family: inherit; font-size: 0.8rem; border: 1px solid var(--border); 
 .qw-tiles-small .qw-tile-value { font-size: 1.3rem; }
 .qw-row-draft td { background: color-mix(in srgb, var(--status-info-bg, #eef2ff) 45%, transparent); }
 .qa-gen { border-left: 3px solid var(--border); padding-left: 12px; margin: 8px 0 12px; }
+.qw-row-quiet td { opacity: 0.6; }
+.qw-break { word-break: break-word; max-width: 18rem; }
+.qw-finding .pre { white-space: pre-wrap; }
 

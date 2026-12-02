@@ -177,7 +177,7 @@ test("the Codebase Explorer is the Developer's: it analyses the real repository 
   await page.getByLabel("Branch").selectOption("feature/opening-hours");
   const files = page.getByRole("list", { name: "Repository files" });
   await files.getByRole("button", { name: "README.md" }).click({ timeout: 60_000 });
-  await expect(page.getByRole("tab", { name: /^README\.md/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^README\.md/ })).toBeVisible({ timeout: 60_000 });  // read by an executor job
   await page.waitForTimeout(800);
   await page.keyboard.insertText("Unsaved note ");
   await expect(page.getByRole("tab", { name: /^README\.md ●/ })).toBeVisible();

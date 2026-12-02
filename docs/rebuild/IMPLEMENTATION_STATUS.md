@@ -945,3 +945,29 @@ Every path must be a file of the branch's index. Anything else, including `../`,
 - **Workbench "Generate test cases from BRD":** choose the approved BRD version, the requirements (or all) and the categories; follow the run; read the analysis, the questions to the BA, the drafts, drops, duplicates, gaps and the impact report.
 - **Migration `0041_qa_test_generation`** (`qa_generations`). Earlier the same day a simpler drafting step was built; it was replaced by this pipeline, not kept beside it.
 
+## 2026-12-01 — Phase 3c: security testing (Trivy, OWASP ZAP), findings and triage
+
+- **Scans** (QA only; the Test Workbench's Security tab; `POST /qa/security/scans`) run on a commit, in two parts one after the other, to keep memory low (your decision):
+  1. **Trivy 0.76.2** (in the test-runner image) checks the commit's **dependencies** (lock files) and **secrets**, with **no network**, against the read-only vulnerability database. Trivy's working cache is kept in memory, and secret values are never stored or shown (rule, file and line only).
+  2. **OWASP ZAP 2.17.0** checks the **running app**: the test preview from 3b, on a fresh internal Docker network with nothing else on it. ZAP runs as its image's unprivileged user, read-only, all capabilities dropped, a 1 GB limit and a time cap. A **baseline** scan is passive. An **active** scan sends attack-style requests (only ever at the project's own preview); it needs a stated reason and is recorded and audited as authorised by the person who asked (your decision).
+- **Vulnerability database:**
+  - one platform-wide copy (public data, about 1.85 GB, so not one per organization), downloaded only by an administrator-started job from the project overview: the one security job with internet access;
+  - it downloads into staging and swaps in at the end, so a scan never reads half a database; one download at a time;
+  - scans record the database version they used; dependency and secret scans are refused until it exists.
+- **Findings:**
+  - tracked across scans by a fingerprint (tool, rule, location), so a repeat updates the finding instead of adding one; a finding marked fixed that a scan finds again is reopened with a note; findings a scan of the same kind no longer sees are marked "not seen in the latest scan" (QA decides they are fixed);
+  - new critical or high findings notify QA;
+  - QA triages each: open, confirmed, false positive or accepted risk (both with a reason), fixed;
+  - **Raise a defect** puts one on the defect board, with severity, location, the fix version and the rule;
+  - QA can also record a finding found by hand.
+- **Screens:** the Workbench's Security tab (database status, scan form with the active-scan reason, open findings by severity, findings worst first with filters, triage and defects, scan history with who authorised active scans); "Vulnerability database" on the administrator's project overview.
+- **Proved for real against Docker** with the sample booking app, pinned `requests 2.19.1` and a planted fake GitHub token:
+  - the database downloaded in 19 seconds;
+  - Trivy found 6 CVEs in requests 2.19.1 (CVE-2018-18074 high; CVE-2023-32681, CVE-2024-35195, CVE-2024-47081, CVE-2026-25645, CVE-2026-45409 medium; each with its fixed version) and the token as a critical `github-pat` secret, its value nowhere in the result;
+  - the ZAP baseline found 4 header issues (no CSP, no anti-clickjacking header, server version leaked, no X-Content-Type-Options), and the active scan ran;
+  - no container or network was left.
+- **Found and fixed along the way:**
+  - the database is 1.85 GB, so it is read in place (not copied) and downloaded via the volume (not memory);
+  - ZAP locations kept the private host's port; they are now parsed as URLs.
+- **Migration `0042_qa_security`.**
+

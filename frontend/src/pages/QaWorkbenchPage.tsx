@@ -4,6 +4,7 @@ import { ApiError, api } from "../api";
 import { EmptyState, PageHeader, Skeleton, StatusPill, type Tone } from "../components/ui";
 import { DefectBoard } from "../workspace/DefectBoard";
 import { DependencyFetches } from "../workspace/QaAutomated";
+import { QaSecurity } from "../workspace/QaSecurity";
 import { QaRuns } from "../workspace/QaRuns";
 import { GeneratePanel, GenerationMetricsRow } from "../workspace/QaGeneration";
 import { type ItemDto, workApi } from "../workspace/workApi";
@@ -416,12 +417,7 @@ export function QaWorkbenchPage() {
           {tab === "runner" && <Runner projectId={projectId} runId={params.get("run")} choose={(id) => go("runner", id ? { run: id } : {})} />}
           {tab === "runs" && <QaRuns projectId={projectId} canRun={who.qa} />}
           {tab === "defects" && <DefectBoard projectId={projectId} />}
-          {tab === "security" && (
-            <EmptyState title="Security scanning arrives with slice 3c.">
-              Dependency and secret scanning (Trivy) on a commit, and a passive web scan (OWASP ZAP) against the test preview, with findings
-              you triage here and turn into defects. Nothing is shown until real scans exist.
-            </EmptyState>
-          )}
+          {tab === "security" && <QaSecurity projectId={projectId} />}
           {tab === "dependencies" && <DependencyFetches projectId={projectId} />}
         </main>
       </div>

@@ -667,3 +667,31 @@ Frontend 10 unit tests and typecheck pass; browser tests 20 passed (one-organiza
   - **Environment:** Docker has 3.6 GB here; with the main stack, the test stack and the local model running together, Docker restarted the API briefly during runs (the scripts waited and carried on).
 - **Browser tests, rebuilt test stack: 3 passed** (accounts, IDE).
 - **Screenshots** (test stack, live data): the Workbench dashboard, the library with states and provenance, a generation's analysis and questions to the BA, the BA's requirement carrying the AI's question, and the BA's Test scenarios module.
+
+## 2026-12-01 — Phase 3c: security testing (Trivy, OWASP ZAP)
+
+- **Backend, full suite: 620 passed, 5 skipped, 0 failed.**
+- **New `tests/test_qa_security.py`, 7 tests:**
+  - Trivy reports, shaped as Trivy 0.76 writes them, become findings with no secret value (the matched text and code lines are dropped);
+  - ZAP reports become findings, located by path, never the private host;
+  - fingerprints are stable across case and spacing;
+  - the executor checks security jobs again: no target, no URL, an active scan only with a web scan;
+  - container set-up through a recording Docker client: Trivy with no network and the shared database read-only; the preview and ZAP alone on a fresh internal network; ZAP read-only, all capabilities dropped, 1 GB, no database mount; everything removed;
+  - the database download alone on the bridge network, the cache writable;
+  - **the API and worker flow:**
+    - scans are refused without the database; only an administrator downloads it;
+    - an active scan needs a reason and is recorded as authorised by the requester;
+    - only QA scans;
+    - findings worst first, with QA notified of new critical or high ones (every QA professional);
+    - a false positive or an accepted risk needs a reason; a finding becomes a defect once;
+    - a second scan adds no duplicates, reopens a fixed finding it sees again, and marks what it no longer sees (and leaves alone kinds it did not scan);
+    - manual findings; developers read; administrators are refused; audit events.
+- **Frontend: 46 passed** (15 files); type check clean; production build succeeds.
+- **Real exit check against Docker** (the executor's own job code; your main stack paused during it, as you decided), using the sample booking app with pinned `requests 2.19.1` and a planted fake GitHub token:
+  - the database downloaded in 19 s (1.85 GB);
+  - Trivy found 6 CVEs in requests 2.19.1, each with its fixed version, plus 1 in idna 3.10, and the token as a critical `github-pat` secret, with its value absent from the result;
+  - the ZAP baseline found 4 real header issues, and an active scan completed;
+  - no container or network was left.
+  - **The first attempt failed honestly:** the database is 1.85 GB, too big for the job's memory scratch space. It is now downloaded via the volume and read in place.
+- **Browser tests, rebuilt test stack: 3 passed.**
+  - **Earlier attempts:** a blank first page, fixed by warming the development server for the larger app; then the IDE opening a file just past 10 s while two stacks ran. The tab did open (screenshot); the check now allows 60 s like the click before it, since the file is read by an executor job.

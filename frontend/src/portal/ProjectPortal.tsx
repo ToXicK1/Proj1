@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { DependencyFetches } from "../workspace/QaAutomated";
+import { VulnerabilityDatabase } from "../workspace/QaSecurity";
 import { Link, useSearchParams } from "react-router-dom";
 import { PROFILES, TABS_FOR, type PortalTab } from "./roles";
 import { Avatar, EmptyState, IdentityTag, LiveIndicator, PageHeader, Panel, Skeleton, StatusPill, When } from "../components/ui";
@@ -841,6 +842,11 @@ export function ProjectPortal({ projectId }: { projectId: string }) {
         {tab === "Overview" && scope?.kind === "admin" && (
           <Panel title="Test dependency fetches" label="Test dependency fetches">
             <DependencyFetches projectId={projectId} />
+          </Panel>
+        )}
+        {tab === "Overview" && scope?.kind === "admin" && (
+          <Panel title="Vulnerability database" label="Vulnerability database">
+            <VulnerabilityDatabase projectId={projectId} />
           </Panel>
         )}
         {tab === "Overview" && scope?.kind === "admin" && (

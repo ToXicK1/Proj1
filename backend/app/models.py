@@ -38,10 +38,13 @@ from app.qa.models import (  # noqa: F401
     Defect,
     DefectEvent,
     DependencyFetch,
+    SecurityFinding,
+    SecurityScan,
     TestEvidence,
     TestGeneration,
     TestResult,
     TestRun,
+    VulnerabilityDbUpdate,
 )
 from app.repos.models import ChangeSet, Repository  # noqa: F401
 from app.rules.models import ChangeProposal, ProjectTeam, Rule, RuleVersion, Team  # noqa: F401

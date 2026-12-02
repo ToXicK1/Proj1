@@ -46,6 +46,14 @@ Installed only in `aidlc-testrunner` (built from `infrastructure/docker/testrunn
 
 **Licence notes needing review:** `pytest-base-url` is MPL-2.0 (file-level copyleft; we do not modify it). `text-unidecode` is dual-licensed Artistic-1.0 or GPL-2.0+; we use it under Artistic-1.0 as an unmodified transitive dependency inside a test image that is not distributed to customers. Flagged for your review per the licensing policy.
 
+## Security scanners (Phase 3c, added 2026-12-01)
+
+| Tool | Version | Licence (SPDX) | Where | Why | Notes |
+|---|---|---|---|---|---|
+| Trivy | 0.76.2 (2026-11-05) | Apache-2.0 | Binary copied from the official `aquasec/trivy:0.76.2` image into `aidlc-testrunner` | Dependency vulnerabilities and leaked secrets in a commit | Runs offline (`--offline-scan --skip-db-update`) against a copy of the organization's database. |
+| Trivy vulnerability database | as published, recorded per scan | Apache-2.0 (the database repository) | Docker volume `aidlc-trivydb`, one platform-wide copy (about 1.85 GB) | Vulnerability data for Trivy | Downloaded only by the administrator-started job (the one security job with internet access). It aggregates advisories from many sources under their own terms (NVD, GitHub advisories, distribution trackers); used for internal scanning only. |
+| OWASP ZAP | 2.17.0 (`zaproxy/zap-stable:2.17.0`, 2026-11-03) | Apache-2.0 | Its own image (3.75 GB unpacked), started only by the executor | Passive baseline and authorised active scans of the test preview | 2.17.1 was two days old, so 2.17.0 was chosen. Runs as the image's unprivileged user, read-only, 1 GB limit (your decision), on the run's internal network only. Bundles a Java runtime and ZAP add-ons under their own open-source licences. |
+
 ## Images
 
 | Image | Base | Contents | Notes |

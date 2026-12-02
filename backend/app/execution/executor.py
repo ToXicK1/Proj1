@@ -78,6 +78,15 @@ TEMPLATES: dict[str, Template] = {
     "deps.fetch": Template(TESTRUNNER_IMAGE, ("python", "/opt/runner/depsjob.py"), 600, memory="1g", pids=512,
                            work_mb=512, repo="read"),
 }
+TEMPLATES["security.scan"] = Template(TESTRUNNER_IMAGE, ("python", "/opt/runner/securityjob.py"), 900, memory="1g",
+                                     pids=256, work_mb=768, repo="read")
+TEMPLATES["security.db_update"] = Template(TESTRUNNER_IMAGE, ("python", "/opt/runner/vulndb.py"), 600, memory="512m",
+                                          pids=128, work_mb=256, caps=("CHOWN", "SETUID", "SETGID", "DAC_OVERRIDE",
+                                                                      "FOWNER"))
+ZAP_IMAGE = os.environ.get("AIDLC_ZAP_IMAGE", "zaproxy/zap-stable:2.17.0")
+# ZAP, kept small (your decision): it runs as the image's own unprivileged user with a 1 GB limit.
+ZAP = Template(ZAP_IMAGE, ("python3", "/job/zapjob.py"), 900, memory="1g", cpus=1.0, pids=256, caps=())
+SECURITY_KINDS = ("dependencies", "secrets", "web")
 # The app under test: started for one automated run, reachable only from that run's test runner.
 PREVIEW = Template(RUNNER_IMAGE, ("python", "/opt/runner/preview.py"), 900, memory="768m", pids=256, work_mb=512,
                    repo="read")
@@ -102,6 +111,16 @@ def validate(kind: str, payload: dict[str, Any]) -> str | None:
             return "each file needs a path and text content"
         if len(json.dumps(payload)) > 3_000_000:
             return "the job is too large"
+    if kind == "security.scan":
+        if set(payload) - {"commit", "kinds", "active"} or not SHA40.match(str(payload.get("commit") or "")):
+            return "a security scan takes one commit"
+        kinds = payload.get("kinds")
+        if not isinstance(kinds, list) or not kinds or set(kinds) - set(SECURITY_KINDS):
+            return "unknown security scans"
+        if not isinstance(payload.get("active", False), bool) or (payload.get("active") and "web" not in kinds):
+            return "an active scan is a web scan"
+    if kind == "security.db_update" and payload:
+        return "the database update takes no input"
     if kind in ("qa.automated", "deps.fetch"):
         if set(payload) - {"commit", "suites"} or not SHA40.match(str(payload.get("commit") or "")):
             return "a QA job takes one commit"
@@ -288,6 +307,11 @@ def process(factory: sessionmaker[Session], client: Any, job_id: uuid.UUID) -> N
     limits = {"memory": template.memory, "cpus": template.cpus, "pids": template.pids, "network": "none",
               "timeout_seconds": template.timeout_seconds, "read_only_root": True}
     project_dir = REPOS / str(project_id) if template.repo != "none" else None  # from the job's row, never its input
+    if kind in ("security.scan", "security.db_update"):
+        from app.execution import security_jobs
+
+        security_jobs.process(factory, client, job_id, kind, payload, project_id, template, limits, project_dir)
+        return
     if kind in ("qa.automated", "deps.fetch"):
         from app.execution import qa_jobs
 

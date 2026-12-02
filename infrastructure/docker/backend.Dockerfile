@@ -9,6 +9,8 @@ WORKDIR /app
 COPY backend/pyproject.toml backend/uv.lock backend/.python-version ./
 RUN uv sync --no-dev --frozen --no-install-project
 COPY backend/ ./
+# The ZAP wrapper the executor hands to ZAP containers (Phase 3c); ZAP's image does not carry it.
+COPY sandbox/zapjob.py /app/sandbox_scripts/zapjob.py
 RUN uv sync --no-dev --frozen
 
 EXPOSE 8000
