@@ -238,6 +238,7 @@ def submit_decision(
                                  approval_satisfied=True, commit=False)
                 hooks.enforce(db, scope, "stage.approved", "post")
                 hooks.run_hooks(db, scope, "artifact.approved")
+                _records_from_deliverable(db, execution, stage, stage_key, spec, version, user)
                 _complete_if_done(db, execution)
         else:
             db.add(_record(execution, stage, version, user, decision, None, comment, idempotency_key, slots,
@@ -445,3 +446,21 @@ def review_view(db: Session, user: User, execution_id: uuid.UUID, stage_key: str
         "your_role": role,
     }
 
+
+
+def _records_from_deliverable(db: Session, execution: Any, stage: Any, stage_key: str, spec: dict, version: Any,
+                              user: Any) -> None:
+    """A standard step's approved deliverable becomes workspace records (RD-36). It never blocks the approval: if
+    the records cannot be written, the approval stands and the failure is noted for the team."""
+    from app.work import from_deliverables
+
+    try:
+        with db.begin_nested():
+            from_deliverables.on_approved(db, project=db.get(Project, execution.project_id), stage_execution_id=stage.id,
+                                          workflow_execution_id=execution.id, stage_key=stage_key, spec=spec or {},
+                                          version=version, approver=user)
+    except Exception as exc:  # noqa: BLE001  the approval is the decision; the records are a view of it
+        append_event(db, chain_key=org_chain(execution.organization_id),
+                     event_type="work.records_from_deliverable_failed", actor_type=ActorType.SYSTEM.value,
+                     organization_id=execution.organization_id, project_id=execution.project_id,
+                     payload={"stage": stage_key, "error": type(exc).__name__})

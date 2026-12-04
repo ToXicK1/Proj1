@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     provider_backoff_seconds: float = 0.5
     provider_timeout_seconds: float = 120.0  # a full deliverable takes longer than a short answer
     provider_max_tokens: int = 4096
+    # Code deliverables are written one file at a time, then built, tested and corrected in the sandbox (RD-35). For
+    # models too small to write a whole project in one reply.
+    code_file_by_file: bool = False
     # How much earlier approved work (characters) goes into one agent's input. Keep the whole prompt plus the reply
     # inside the model's context window: a local model with a 4,096-token window silently drops what does not fit.
     context_budget_chars: int = 8000

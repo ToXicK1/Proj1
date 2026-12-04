@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useContext, useEffect, useMemo, useState }
 import { ApiError } from "../api";
 import { EmptyState, IdentityTag, Skeleton, StatusPill } from "../components/ui";
 import { PROVENANCE_LABEL, STATUS_LABEL } from "./modules";
+import { AttributeTable } from "../architecture/AttributeTable";
 import { compareDiagrams, isC4 } from "../architecture/c4";
 import { SelectedRecord } from "./Assistant";
 import { SectionsEditor, asSections, toMarkdown } from "./SectionsEditor";
@@ -186,6 +187,9 @@ function FieldInput({ field, kind, body, value, onChange }: {
   if (field.type === "json" && field.name === "sections") {
     return <fieldset><legend>{label}</legend><SectionsEditor value={value} onChange={onChange} /></fieldset>;
   }
+  if (field.type === "attributes") {
+    return <fieldset><legend>{label}</legend><AttributeTable value={value} onChange={onChange} /></fieldset>;
+  }
   if (field.type === "diagram") {
     const c4 = kind === "architecture_diagram" && (value === undefined || isC4(value));  // a stored process flow keeps its editor
     return (
@@ -294,6 +298,7 @@ function Value({ value, field }: { value: unknown; field?: string }) {
     return <div className="stack-sm">{asSections(value).map((sec, i) => (
       <section key={i}><h4>{sec.heading}</h4><p className="prewrap">{sec.content}</p></section>))}</div>;
   }
+  if (field === "attributes" && Array.isArray(value)) return <AttributeTable value={value} />;
   if (field === "diagram") {
     return <Suspense fallback={<p className="muted small">Loading the diagram…</p>}>
       {isC4(value) ? <C4Canvas value={value} readOnly /> : <FlowEditor value={value} readOnly />}</Suspense>;
@@ -427,7 +432,7 @@ export function RecordDetail({ projectId, itemId, kinds, onChange, onClose }: {
                   <tr key={d.field}><td>{human(d.field)}</td><td colSpan={2}><ul className="list">
                     {compareDiagrams(d.before, d.after).map((c, i) => <li key={i}>{human(c.what)}: {c.text}</li>)}</ul></td></tr>
                 ) : (
-                  <tr key={d.field}><td>{human(d.field)}</td><td><Value value={d.before} /></td><td><Value value={d.after} /></td></tr>
+                  <tr key={d.field}><td>{human(d.field)}</td><td><Value value={d.before} field={d.field} /></td><td><Value value={d.after} field={d.field} /></td></tr>
                 ))}</tbody>
               </table>
             </div>

@@ -286,6 +286,9 @@ export interface DeliverableDto {
   question: { id: string; text: string } | null;
   escalation: { id: string; reason: string } | null;
   can_supervise: boolean;
+  /** The step is blocked and this person, its professional, may send it back with instructions. */
+  can_instruct: boolean;
+  reworks_left: number;
 }
 
 export interface ActivityFieldDto {
@@ -760,6 +763,8 @@ export const api = {
     }),
   portalRetry: (id: string, stage: string) =>
     request("POST", `${portalPath(id)}/stages/${encodeURIComponent(stage)}/retry`),
+  instructStage: (id: string, stage: string, instructions: string) =>
+    request("POST", `${portalPath(id)}/stages/${encodeURIComponent(stage)}/instructions`, { instructions }),
   escalate: (id: string, stage: string, reason: string) =>
     request("POST", `${portalPath(id)}/stages/${encodeURIComponent(stage)}/escalations`, { reason }),
   resolveEscalation: (id: string, escalationId: string, resolution: string) =>

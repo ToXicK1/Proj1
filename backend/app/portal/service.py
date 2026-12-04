@@ -715,6 +715,8 @@ def deliverables(db: Session, user: User, project_id: uuid.UUID) -> list[dict[st
             "change_requests": [{"comment": c["comment"], "status": c["status"]} for c in review["change_requests"]],
             "question": next(({"id": str(q.id), "text": q.question} for q, key in questions if key == step.id), None),
             "escalation": escalated.get(stage.id),
+            "can_instruct": supervision.may_instruct(db, user, project, stage, step.profile),
+            "reworks_left": max(0, engine.MAX_REWORK_LOOPS - stage.rework_count),
             "can_supervise": scope.kind in ("admin", "manager") or (scope.kind == "professional"),
         })
     return out

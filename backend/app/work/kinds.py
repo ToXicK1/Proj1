@@ -6,7 +6,7 @@ Fields are checked on every version. Kinds for the other departments are added w
 from dataclasses import dataclass, field
 from typing import Any
 
-from app.work import diagrams
+from app.work import data_model, diagrams, layouts
 
 TEXT_MAX = 20_000
 
@@ -14,7 +14,8 @@ TEXT_MAX = 20_000
 @dataclass(frozen=True)
 class Field:
     name: str
-    type: str  # text, enum, list (of strings), int, json, steps (test steps), diagram (app.work.diagrams)
+    type: str  # text, enum, list (of strings), int, json, steps (test steps), diagram (app.work.diagrams),
+    # attributes (app.work.data_model)
     required: bool = False
     choices: tuple[str, ...] = ()
 
@@ -147,7 +148,7 @@ KINDS: dict[str, Kind] = {k.key: k for k in (
     )),
     Kind("data_entity", SA, "ENT", "Data entity", (
         Field("description", "text", required=True),
-        Field("attributes", "json", required=True),  # [{"name", "type", "key": pk/fk/none, "nullable", "references"}]
+        Field("attributes", "attributes", required=True),  # checked in app.work.data_model
         Field("relationships", "text"),
         Field("indexes", "list"),
         Field("rationale", "text"),
@@ -215,7 +216,7 @@ KINDS: dict[str, Kind] = {k.key: k for k in (
         Field("user_role", "text"), Field("journey", "text"), Field("related_requirements", "text"),
         Field("sections", "list"),  # what the screen shows, top to bottom (wireframe level)
         Field("states", "list"),  # loading, empty, error and the like
-        Field("layout", "json"),  # the design canvas's element tree (step 7.2c)
+        Field("layout", "json"),  # the wireframe, checked in app.work.layouts and drawn in the Design Studio
         Field("responsive", "text"),
     )),
     Kind("design_token", UX, "TOK", "Design token", (
@@ -315,6 +316,10 @@ def validate(kind: Kind, body: dict[str, Any]) -> dict[str, Any]:
             problems.append(f"'{f.name}' must be a list of up to 100 steps, each with an action and what to expect")
         elif f.type == "json" and len(str(value)) > 500_000:
             problems.append(f"'{f.name}' is too large")
+        elif f.type == "json" and kind.key == "screen" and f.name == "layout":
+            problems += layouts.problems(value)
+        elif f.type == "attributes":
+            problems += data_model.problems(value)
         elif f.type == "diagram":
             problems += diagrams.problems(value, body.get("diagram_type"), c4=kind.key == "architecture_diagram")
         out[f.name] = value
@@ -340,14 +345,14 @@ def example(kind: Kind) -> dict[str, Any]:
             out[f.name] = [{"action": "<what the tester does>", "expected": "<what should happen>"}]
         elif f.type == "diagram":
             out[f.name] = diagrams.EXAMPLES[kind.key]
-        elif f.type == "json" and f.name in JSON_EXAMPLES:
+        elif f.type in ("json", "attributes") and f.name in JSON_EXAMPLES:
             out[f.name] = JSON_EXAMPLES[f.name]
     return out
 
 
 # The shape of each structured field, for the AI's instructions (only fields the AI is expected to write).
 JSON_EXAMPLES: dict[str, Any] = {
-    "attributes": [{"name": "<attribute>", "type": "<text/number/date/boolean>", "key": "<pk/fk/none>",
+    "attributes": [{"name": "<attribute>", "type": "<text/integer/decimal/boolean/date/timestamp/uuid/json>", "key": "<pk/fk/none>",
                     "nullable": False, "references": "<entity, for a foreign key>"}],
     "sections": [{"heading": "<section heading>", "content": "<section text>"}],
     "request_schema": {"<field>": "<type>"},

@@ -42,6 +42,8 @@ OVERSEERS = [
     ("demo.admin", "Ada Admin (demo)", "org_admin"),
     ("demo.pm", "Pam Manager (demo)", "project_manager"),
 ]
+# Managing a project needs the profile; the organization role alone only oversees (projects/service.assign_manager).
+PROFILES = {"project_manager": ["project_manager"]}
 PROJECT_NAME = "Demo: Recruiting portal"
 
 
@@ -92,7 +94,7 @@ def main() -> None:
             Membership.status == "active").order_by(Membership.created_at)).scalars().first()
         owner = _account(db, org, admin, *OWNER[:3], OWNER[3], password)
         people = [_account(db, org, admin, h, n, k, [k], password) for h, n, k in PROFESSIONALS]
-        overseers = [(_account(db, org, admin, h, n, r, [], password), r) for h, n, r in OVERSEERS]
+        overseers = [(_account(db, org, admin, h, n, r, PROFILES.get(r, []), password), r) for h, n, r in OVERSEERS]
         print(f"Accounts ready: {1 + len(people) + len(overseers)} (password from DEMO_PASSWORD)")
 
         project = db.execute(select(Project).where(Project.organization_id == org.id,

@@ -216,8 +216,10 @@ def test_a_project_runs_through_its_stages_with_only_profile_people_approving(en
                           client=person, headers=h).status_code == 200
     view = env.get()
     assert view["completed"] and view["progress"] == 100 and view["current_step"] is None
-    leads = env.model.lead_requests()
-    assert len(leads) == 5 and len(env.model.review_requests()) == 5
+    everything = env.model.lead_requests()
+    leads = [r for r in everything if "test design specialist" not in r["system"]]
+    # one per step, plus QA's test design started by the approved Requirements Analysis (RD-36)
+    assert len(leads) == 5 and len(everything) == 7 and len(env.model.review_requests()) == 5
     assert "Problem: Hiring is slow" in leads[0]["user"]
     assert "approved earlier deliverables:" in leads[1]["user"] and "Intent Capture" in leads[1]["user"]
     notices = [n["message"] for n in person.get("/api/v1/notifications").json()["items"]]
@@ -250,8 +252,25 @@ def test_the_owner_can_request_changes_but_not_approve_or_reject(env):
     assert item["current_version_id"] != first and len(item["versions"]) == 2
     assert item["change_requests"] == [{"comment": "Add reporting", "status": "resolved"}]
     assert "Add reporting" in env.model.lead_requests()[-1]["user"]
+    # the rework is given the version it must keep; the first run had none
+    runs = env.model.lead_requests()
+    kept = env.item(FIRST)["versions"]
+    old = next(v for v in kept if v["id"] == first)["content"]
+    assert all(str(value) in runs[-1]["user"] for value in old.values())
+    assert "your previous version" in runs[-1]["user"] and "This is a rework" in runs[-1]["system"]
+    assert "your previous version" not in runs[0]["user"] and "This is a rework" not in runs[0]["system"]
     person, h = env.holder("business_analyst")
     assert env.decide(FIRST, version=first, client=person, headers=h).json()["code"] == "stale_version"
+
+
+def test_an_entirely_empty_deliverable_is_refused_and_asked_for_again(env):
+    env.setup_team()
+    keys = BY_STAGE[FIRST].keys
+    env.model.extra = {key: [] for key in keys}
+    env.start()
+    asked = env.model.lead_requests()
+    assert len(asked) == 2 and "every field was empty" in asked[1]["user"] and "at the top level" in asked[1]["user"]
+    assert env.client.get(f"/api/v1/portal/projects/{env.project}/deliverables").json()["items"] == []
 
 
 def test_assumptions_never_become_requirements_unless_accepted(env):

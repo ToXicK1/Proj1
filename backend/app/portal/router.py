@@ -1,8 +1,8 @@
 import uuid
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Request, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.orm import Session
 
 from app.activity import service as activity
@@ -142,6 +142,20 @@ def retry(project_id: uuid.UUID, stage: str, request: Request, tasks: Background
     execution_id, stage_key = service.retry(db, caller.user, project_id, stage)
     queue(request, tasks, db, "portal.resume", {"execution_id": str(execution_id), "stage_key": stage_key},
           dedupe_key=f"resume:{execution_id}:{stage_key}", project_id=project_id)
+    return {"started": True}
+
+
+class InstructIn(_Strict):
+    instructions: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=8000)]
+
+
+@router.post("/projects/{project_id}/stages/{stage}/instructions", status_code=202)
+def instruct(project_id: uuid.UUID, stage: str, body: InstructIn, request: Request, tasks: BackgroundTasks,
+             caller: CsrfCaller, db: DbSession) -> dict:
+    """The step's professional sends blocked work back with instructions. Uses one of its limited reworks."""
+    execution_id = supervision.instruct(db, caller.user, project_id, stage, body.instructions)
+    queue(request, tasks, db, "portal.resume", {"execution_id": str(execution_id), "stage_key": stage},
+          dedupe_key=f"resume:{execution_id}:{stage}", project_id=project_id)
     return {"started": True}
 
 

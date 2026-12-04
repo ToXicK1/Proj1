@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { ApiError, api } from "../api";
 import { C4Canvas } from "../architecture/C4Canvas";
+import { ErdDesigner } from "../architecture/ErdDesigner";
 import { MermaidView } from "../architecture/MermaidView";
 import { type C4Diagram, LEVELS, compareDiagrams, emptyDiagram, isC4, levelName, toMermaid } from "../architecture/c4";
 import { EmptyState, PageHeader, Skeleton } from "../components/ui";
@@ -14,7 +15,7 @@ import { type ItemDto, type KindDto, workApi } from "../workspace/workApi";
 // Who may read or edit, and whether a diagram is sound, is decided on the server.
 
 const SA = "solution_architect";
-const TABS = [["diagrams", "C4 diagrams"], ["components", "Components"], ["reviews", "Reviews"]] as const;
+const TABS = [["diagrams", "C4 diagrams"], ["components", "Components"], ["database", "Database"], ["reviews", "Reviews"]] as const;
 type Tab = (typeof TABS)[number][0];
 const COMPONENT_KINDS = ["component"];
 const problem = (e: unknown) => (e instanceof ApiError ? [e.message, ...(e.problems ?? [])].join(" ") : "That did not work.");
@@ -240,7 +241,7 @@ export function ArchitectureStudioPage() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
-  const mayLeave = useCallback(() => !dirty || window.confirm("The diagram has changes that are not saved. Leave them?"), [dirty]);
+  const mayLeave = useCallback(() => !dirty || window.confirm("There are changes that are not saved. Leave them?"), [dirty]);
   const go = (t: Tab, extra: Record<string, string> = {}) => setParams((p) => {
     const n = new URLSearchParams(p); n.set("tab", t); for (const [k, v] of Object.entries(extra)) n.set(k, v); return n;
   });
@@ -270,6 +271,7 @@ export function ArchitectureStudioPage() {
           {tab === "diagrams" && <Diagrams projectId={projectId} chosen={params.get("diagram")} onDirty={setDirty} mayLeave={mayLeave}
             choose={(id) => go("diagrams", id ? { diagram: id } : {})} />}
           {tab === "components" && (kinds.length ? <Records projectId={projectId} department={SA} kinds={COMPONENT_KINDS} all={kinds} /> : <Skeleton />)}
+          {tab === "database" && <ErdDesigner projectId={projectId} onDirty={setDirty} mayLeave={mayLeave} />}
           {tab === "reviews" && <Packages projectId={projectId} department={SA} canEdit={who.architect} />}
         </main>
       </div>

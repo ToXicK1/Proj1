@@ -47,13 +47,20 @@ def _ref(item: WorkItem, version: WorkItemVersion) -> str:
     return f"{item.key} v{version.number}"
 
 
+def _said(v: WorkItemVersion, text: str) -> str:
+    """The title, then the text, unless the title is only the start of the text (records written from a standard
+    step's list, RD-36): then the text alone."""
+    head = v.title.rstrip("…").strip()
+    return text if text and text.startswith(head) else f"{v.title}: {text}" if text else v.title
+
+
 def _lines(entries: list[tuple[WorkItem, WorkItemVersion]], render: Any) -> str:
     return "\n".join(render(i, v) for i, v in entries) if entries else "None approved yet."
 
 
 def _requirement(i: WorkItem, v: WorkItemVersion) -> str:
     body = v.body
-    text = f"- {_ref(i, v)} {v.title}: {body.get('description', '')}"
+    text = f"- {_ref(i, v)} {_said(v, body.get('description', ''))}"
     if body.get("priority"):
         text += f" Priority: {body['priority']}."
     for criterion in body.get("acceptance_criteria") or []:
@@ -72,12 +79,15 @@ def build(db: Session, project: Project, execution_id: uuid.UUID) -> dict[str, l
     keys = {i.id: i.key for kind in records.values() for i, _ in kind}
     trace = {i.key: sorted(keys[link.from_item_id] for link in links
                            if link.to_item_id == i.id and link.from_item_id in keys) for i, _ in requirements}
-    summary = _step_text(db, execution_id, "ba_intake_review", "summary") or "Not yet summarized."
-    in_scope = _step_text(db, execution_id, "ba_scope", "in_scope")
-    out_scope = _step_text(db, execution_id, "ba_scope", "out_of_scope")
-    first_release = _step_text(db, execution_id, "ba_scope", "first_release")
-    success = _step_text(db, execution_id, "ba_scope", "success_measures")
-    constraints = _step_text(db, execution_id, "ba_discovery", "constraints")
+    def text(*sources: tuple[str, str]) -> str:  # the department step first, then the standard lifecycle's (RD-36)
+        return next((t for stage, field in sources if (t := _step_text(db, execution_id, stage, field))), "")
+
+    summary = text(("ba_intake_review", "summary"), ("intent_capture", "problem_statement")) or "Not yet summarized."
+    in_scope = text(("ba_scope", "in_scope"), ("scope_definition", "in_scope"))
+    out_scope = text(("ba_scope", "out_of_scope"), ("scope_definition", "out_of_scope"))
+    first_release = text(("ba_scope", "first_release"))
+    success = text(("ba_scope", "success_measures"), ("scope_definition", "success_measures"))
+    constraints = text(("ba_discovery", "constraints"), ("feasibility", "constraints"))
     brd = [
         {"heading": "1. Purpose and business problem", "content": summary},
         {"heading": "2. Stakeholders", "content": _lines(records.get("stakeholder", []), lambda i, v:
@@ -88,9 +98,9 @@ def build(db: Session, project: Project, execution_id: uuid.UUID) -> dict[str, l
             f"First release:\n{first_release}" if first_release else "",
             f"Success measures:\n{success}" if success else "") if p) or "Not yet defined."},
         {"heading": "5. Assumptions", "content": _lines(records.get("assumption", []), lambda i, v:
-                                                        f"- {_ref(i, v)} {v.title}: {v.body.get('description', '')}")},
+                                                        f"- {_ref(i, v)} {_said(v, v.body.get('description', ''))}")},
         {"heading": "6. Risks", "content": _lines(records.get("risk", []), lambda i, v: (
-            f"- {_ref(i, v)} {v.title}: {v.body.get('description', '')}"
+            f"- {_ref(i, v)} {_said(v, v.body.get('description', ''))}"
             + (f" Mitigation: {v.body['mitigation']}" if v.body.get("mitigation") else "")))},
         {"heading": "7. Open questions", "content": _lines(records.get("discovery_question", []), lambda i, v: (
             f"- {_ref(i, v)} {v.body.get('question', v.title)}"
@@ -115,9 +125,10 @@ def build(db: Session, project: Project, execution_id: uuid.UUID) -> dict[str, l
     return {"brd": brd, "srs": srs}
 
 
-def assemble(db: Session, *, project: Project, stage_execution_id: uuid.UUID, execution_id: uuid.UUID,
+def assemble(db: Session, *, project: Project, stage_execution_id: uuid.UUID | None, execution_id: uuid.UUID,
              doc_types: list[str]) -> list[dict[str, Any]]:
-    """Creates or refreshes the drafts for this review step. Does not commit. Returns what was included."""
+    """Creates or refreshes the drafts for this review step, or, with no step (a standard lifecycle, RD-36), the
+    project's own drafts. Does not commit. Returns what was included."""
     drafts = build(db, project, execution_id)
     sources = [{"record": i.key, "version_id": str(v.id)} for kind in _approved(db, project, BA).values()
                for i, v in kind][:50]

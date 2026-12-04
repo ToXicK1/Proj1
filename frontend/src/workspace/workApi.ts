@@ -6,7 +6,7 @@ export interface AttachmentDto {
 
 export type Provenance = "confirmed" | "assumption" | "ai_suggestion" | "open_question" | "system_draft";
 
-export interface KindFieldDto { name: string; type: "text" | "enum" | "list" | "int" | "json" | "steps" | "diagram"; required: boolean; choices: string[] }
+export interface KindFieldDto { name: string; type: "text" | "enum" | "list" | "int" | "json" | "steps" | "diagram" | "attributes"; required: boolean; choices: string[] }
 export interface KindDto { key: string; department: string; prefix: string; label: string; fields: KindFieldDto[] }
 
 export interface VersionDto {
@@ -36,6 +36,8 @@ export interface PackageDto {
   /** RD-19: the submitter changed content in it, so another professional of the department must approve. */
   edited_by_submitter: boolean;
 }
+/** PostgreSQL DDL from the data entities; `sql` is null while there are problems. */
+export interface DdlDto { sql: string | null; problems: string[]; notes: string[]; view: string; entities: number }
 export interface HandoffDto {
   id: string; from: string; to: string; status: string; note: string; reply: string; sender: string | null;
   sent_at: string; replied_by: string | null; replied_at: string | null;
@@ -124,6 +126,7 @@ export const workApi = {
   traceability: (p: string) => request<{ items: { id: string; key: string; kind: string; department: string;
     title: string; status: string }[]; links: { from: string; to: string; type: string }[] }>(
     "GET", `${base(p)}/traceability`),
+  ddl: (p: string) => request<DdlDto>("GET", `${base(p)}/database/ddl`),
   packages: (p: string, department: string) =>
     request<{ items: PackageDto[] }>("GET", `${base(p)}/${id(department)}/packages`),
   submit: (p: string, department: string, title: string, itemIds: string[], note: string, stageKey?: string) =>

@@ -18,6 +18,10 @@ class WorkContext:
     project_type: str
     revision: int = 1  # 1 for the first run; each rework increments it
     feedback: tuple[str, ...] = field(default_factory=tuple)  # open change requests this run answers
+    previous: str = ""  # a rework: the version the feedback is about, so the rest of it is kept
+    # The same version's generated files, whole, and what people asked to change (feedback without the failed checks)
+    previous_files: tuple[dict[str, str], ...] = field(default_factory=tuple)
+    instructions: tuple[str, ...] = field(default_factory=tuple)
     intake: tuple[str, ...] = field(default_factory=tuple)  # the brief the owner confirmed
     upstream: tuple[str, ...] = field(default_factory=tuple)  # approved deliverables this stage builds on
     # For each item in upstream: its name, why it was chosen, and how much of it fitted

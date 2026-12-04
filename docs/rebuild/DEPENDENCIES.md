@@ -28,6 +28,7 @@ to be added (open item).
 |---|---|---|---|---|
 | `docker` (Docker SDK for Python) | 7.1.0 | Apache-2.0 | The executor service starts job containers | Used only by the executor, never by the API or worker. Brings `requests`, `urllib3` (MIT) and, on Windows, `pywin32` (PSF). |
 | `websockets` | >=14,<18 (17.4 installed) | BSD-3-Clause | Phase 2d terminal: the API's relay client and the executor's internal terminal server | Already installed through `uvicorn[standard]`; now declared directly. No new transitive packages. |
+| `pyflakes` | 4.1.0 | MIT | File-by-file code generation (`app/agents/codegen.py`, off unless `AIDLC_CODE_FILE_BY_FILE=true`): finds undefined names in generated Python by reading it, never running it | No dependencies. Runs in the worker on text only; generated code still only runs in the sandbox. |
 
 ## Backend: project standards (added 2026-11-30)
 

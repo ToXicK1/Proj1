@@ -116,8 +116,8 @@ function Supervise({ projectId, item, onChange }: { projectId: string; item: Del
       setError(problem(err));
     }
   }
-  const field = (label: string) => (
-    <label>{label}<textarea rows={2} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} /></label>
+  const field = (label: string, maxLength = 2000, rows = 2) => (
+    <label>{label}<textarea rows={rows} maxLength={maxLength} value={text} onChange={(e) => setText(e.target.value)} /></label>
   );
   if (item.escalation) {
     return (
@@ -147,6 +147,19 @@ function Supervise({ projectId, item, onChange }: { projectId: string; item: Del
   if (!item.can_supervise) return null;
   return (
     <div className="supervise">
+      {item.can_instruct && (
+        <details open>
+          <summary>Send back with instructions</summary>
+          <div className="stack-sm">
+            <p className="muted small">The AI makes a new version from your instructions and the failed checks.{" "}
+              {item.reworks_left === 0 ? "No more versions are possible after this one."
+                : `Reworks left for this step: ${item.reworks_left}.`}</p>
+            {field("What the AI must change", 8000, 6)}
+            <button type="button" disabled={text.trim().length < 3}
+              onClick={() => void run(() => api.instructStage(projectId, item.stage, text))}>Send back to the AI</button>
+          </div>
+        </details>
+      )}
       {item.can_decide && item.status === "Awaiting Review" && (
         <details>
           <summary>Ask the owner a question</summary>

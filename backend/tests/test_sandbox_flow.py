@@ -63,7 +63,8 @@ def test_no_sandbox_means_no_approval_and_no_invented_result(env):  # noqa: F811
     env.box.down = True
     person, h = _reach_code(env)
     assert env.step_status(CODE) == "Blocked" and _evidence(env) == []
-    assert len(env.model.lead_requests()) == 4  # no pointless regeneration when nothing was tested
+    # 3 steps, 2 calls of QA's test design (started by the approved Requirements Analysis, RD-36) and the code step
+    assert len(env.model.lead_requests()) == 6  # no pointless regeneration when nothing was tested
     item = env.item(CODE, person)
     assert env.decide(CODE, version=item["current_version_id"], client=person, headers=h).status_code == 409
     env.box.down = False
@@ -137,3 +138,57 @@ def test_workflows_send_code_to_the_sandbox():
     assert spec[CODE]["sandbox"] and spec[TESTS]["sandbox_source"] == CODE
     for key in (CODE, TESTS):
         assert {"code_builds", "unit_tests"} <= {s["key"] for s in spec[key]["sensors"] if s["mandatory"]}
+
+
+def _fail_until_blocked(env):  # noqa: F811
+    env.box.results = [FakeSandbox.verdict(tests=False, output="boom") for _ in range(3)]
+    person, h = _reach_code(env)
+    assert env.step_status(CODE) == "Blocked"
+    return person, h
+
+
+def _instruct(env, client, h, note="Build the real website"):  # noqa: F811
+    return env.post(f"/stages/{CODE}/instructions", {"instructions": note}, client=client, headers=h)
+
+
+def test_the_professional_sends_blocked_code_back_with_instructions(env):  # noqa: F811
+    person, h = _fail_until_blocked(env)
+    item = env.item(CODE, person)
+    assert item["can_instruct"] and item["reworks_left"] == 1
+    assert _instruct(env, person, h, "     ").status_code == 422
+    assert not env.item(CODE)["can_instruct"]
+    assert _instruct(env, env.client, env.h).status_code == 403  # the owner and administrator is not the developer
+    designer, dh = env.holder("ui_ux_designer")
+    assert _instruct(env, designer, dh).status_code in (403, 404)
+    assert _instruct(env, person, h).status_code == 202
+    assert "Build the real website" in env.model.lead_requests()[-1]["user"]
+    assert "boom" in env.model.lead_requests()[-1]["user"]
+    assert env.step_status(CODE) == "Awaiting Review"  # checked again, and still waiting for a person
+    assert _instruct(env, person, h).json()["code"] == "nothing_to_retry"
+    with env.engine.connect() as conn:
+        assert conn.execute(text("select count(*) from audit_events where event_type = 'stage.instructed'")).scalar()
+
+
+def test_instructions_do_not_lift_the_rework_limit(env):  # noqa: F811
+    person, h = _fail_until_blocked(env)
+    env.box.results = [FakeSandbox.verdict(tests=False, output="boom")]
+    assert _instruct(env, person, h).status_code == 202
+    assert env.step_status(CODE) == "Blocked"
+    item = env.item(CODE, person)
+    assert not item["can_instruct"] and item["reworks_left"] == 0
+    calls = len(env.model.lead_requests())
+    assert _instruct(env, person, h).json()["code"] == "rework_limit_reached"
+    assert len(env.model.lead_requests()) == calls
+
+
+def test_instructions_survive_a_provider_outage(env):  # noqa: F811
+    person, h = _fail_until_blocked(env)
+    env.model.down = True
+    assert _instruct(env, person, h, "Use the approved screens").status_code == 202
+    assert env.step_status(CODE) == "Blocked"
+    env.model.down = False
+    assert env.item(CODE, person)["can_instruct"]
+    assert _instruct(env, person, h, "Try once more").status_code == 202
+    prompt = env.model.lead_requests()[-1]["user"]
+    assert "Use the approved screens" in prompt and "Try once more" in prompt
+    assert env.step_status(CODE) == "Awaiting Review"

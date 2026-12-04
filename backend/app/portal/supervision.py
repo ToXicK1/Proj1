@@ -157,6 +157,53 @@ def escalations(db: Session, user: User, project_id: uuid.UUID) -> list[dict[str
     return [{**_escalation_out(r, names), "stage": key, "stage_name": BY_STAGE[key].name} for r, key in rows]
 
 
+# A blocked step -------------------------------------------------------------------------------------------------------
+
+def may_instruct(db: Session, user: User, project: Project, stage: StageExecution, profile: str) -> bool:
+    """The step's own professional on this project. Administrators and managers only oversee the work."""
+    from app.collab.service import holders
+
+    reworks_left = stage.status == S.FAILED.value or stage.rework_count < engine.MAX_REWORK_LOOPS
+    return stage.status in (S.BLOCKED.value, S.FAILED.value) and reworks_left and user.id in holders(db, project, profile)
+
+
+def instruct(db: Session, user: User, project_id: uuid.UUID, stage_key: str, note: str) -> uuid.UUID:
+    """Sends a blocked step back to the AI with the professional's instructions. It approves nothing: the new version
+    goes through the same checks and the same gate, and the rework limit stays."""
+    from app.collab.service import holders
+
+    project, _, execution, stage = _stage(db, user, project_id, stage_key)
+    step = BY_STAGE[stage_key]
+    if user.id not in holders(db, project, step.profile):
+        raise AppError(403, "not_permitted", f"Only this project's {BY_PROFILE[step.profile].title} can do this")
+    try:
+        _, stage = engine.lock_stage(db, execution.id, stage_key)
+        if stage.status not in (S.BLOCKED.value, S.FAILED.value):
+            raise AppError(409, "nothing_to_retry", "This step is not blocked")
+        if stage.status == S.BLOCKED.value and stage.rework_count >= engine.MAX_REWORK_LOOPS:
+            raise AppError(409, "rework_limit_reached",
+                           f"This step was already reworked {engine.MAX_REWORK_LOOPS} times, which is the limit")
+        if engine.open_escalation(db, stage) is not None:
+            raise AppError(409, "escalated", "This step is paused by an escalation until a professional resolves it")
+        current = artifacts.current_version(db, stage.id)
+        if current is None:
+            raise AppError(409, "no_artifact", "There is no work to change yet")
+        row = ChangeRequest(id=uuid7(), stage_execution_id=stage.id, artifact_version_id=current[1].id,
+                            author_user_id=user.id, status="open", comment=note.strip())
+        db.add(row)
+        if stage.status == S.FAILED.value:
+            engine.transition_stage(db, execution_id=execution.id, stage_key=stage_key, to_status=S.READY,
+                                    actor=ActorType.HUMAN, actor_id=str(user.id),
+                                    reason="sent back with instructions", commit=False)
+        _audit_and_notify(db, project, user, "stage.instructed", {"stage": stage_key, "change_request": str(row.id)},
+                          set(), "", "")
+        db.commit()
+        return execution.id
+    except Exception:
+        db.rollback()
+        raise
+
+
 # Questions to the owner ------------------------------------------------------------------------------------------------
 
 def ask_owner(db: Session, user: User, project_id: uuid.UUID, stage_key: str, question: str) -> dict[str, Any]:

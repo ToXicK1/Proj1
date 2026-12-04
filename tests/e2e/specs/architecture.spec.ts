@@ -1,8 +1,11 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
+import { Client } from "pg";
 
 // Phase 4a: a C4 diagram in the Architecture Studio, on the managed stack after accounts.spec.ts, in its "Clinic
 // booking" project. The architect draws it, links a shape to a component record, saves versions, reloads, compares them,
 // sees it drawn by Mermaid in the browser, and submits it; a second architect approves it; a developer then reads it.
+// Phase 4b: the data model is drawn in the database designer, and PostgreSQL itself runs the SQL it exports.
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "";
 const ADMIN_OWN = "my-own-password-2026";  // the throwaway admin's password, set by accounts.spec.ts on the test stack
 const OWN = "studio-password-2026";        // test-only password for the people this spec adds
@@ -34,8 +37,8 @@ async function uiSignIn(browser: Browser, email: string): Promise<Page> {
   return page;
 }
 
-test("an architect draws, versions and gets a C4 diagram approved", async ({ browser }, info) => {
-  test.setTimeout(300_000);
+/** Two architects and a developer, new for each test, in the project that accounts.spec.ts made. */
+async function team(browser: Browser) {
   const admin = await apiSignIn(browser, ADMIN_EMAIL, ADMIN_OWN);
   const org = (await call(admin, "get", "/api/v1/orgs")).items[0].id as string;
   const projects = (await call(admin, "get", "/api/v1/projects")).items as { id: string; name: string }[];
@@ -50,6 +53,12 @@ test("an architect draws, versions and gets a C4 diagram approved", async ({ bro
     await call(api, "post", "/api/v1/auth/password", { current_password: made.temporary_password, new_password: OWN });
     people[name] = { email, api };
   }
+  return { project, tag, people };
+}
+
+test("an architect draws, versions and gets a C4 diagram approved", async ({ browser }, info) => {
+  test.setTimeout(300_000);
+  const { project, tag, people } = await team(browser);
   const component = await call(people.asha.api, "post", `/api/v1/projects/${project}/work/solution_architect/items`, {
     kind: "component", title: "Booking API", body: { responsibility: "Takes bookings", type: "service" } });
 
@@ -156,5 +165,94 @@ test("an architect draws, versions and gets a C4 diagram approved", async ({ bro
   await expect(seen.locator(".react-flow__node")).toHaveCount(4);
   await expect(dev.getByRole("button", { name: "New diagram" })).toHaveCount(0);
   await expect(dev.getByRole("group", { name: "Diagram tools" })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("the data model drawn in the database designer exports SQL that PostgreSQL accepts", async ({ browser }, info) => {
+  test.setTimeout(300_000);
+  const { project, tag, people } = await team(browser);
+  const page = await uiSignIn(browser, people.asha.email);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(`/projects/${project}/architecture-studio?tab=database`);
+  const status = page.getByRole("status").filter({ hasText: "saved as version" });
+
+  // 1. Two entities, each created from the form.
+  const fresh = page.getByRole("region", { name: "New entity" });
+  const create = async (name: string, holds: string, attributes: [string, string][]) => {
+    await page.getByRole("button", { name: "New entity" }).click({ timeout: 60_000 });
+    await fresh.getByLabel("Entity name").fill(name);
+    await fresh.getByLabel("What it holds").fill(holds);
+    for (const [i, [attribute, type]] of attributes.entries()) {
+      await fresh.getByRole("button", { name: "Add an attribute" }).click();
+      await fresh.getByLabel(`Attribute ${i + 2} name`).fill(attribute);
+      await fresh.getByLabel(`Attribute ${i + 2} type`).fill(type);
+    }
+    await fresh.getByRole("button", { name: "Create the entity" }).click();
+    await expect(status).toContainText("saved as version 1", { timeout: 30_000 });
+  };
+  await create(`Patient ${tag}`, "Someone who books", [["full name", "varchar(120)"], ["email", "text"]]);
+  await create(`Booking ${tag}`, "One appointment; it's the patient's", [["patient", "text"], ["starts at", "timestamp"], ["fee", "a fair price"]]);
+
+  // 2. The relationship is drawn from attribute to key, which takes the key's type; saved as version 2.
+  await page.getByRole("button", { name: "Arrange" }).click();
+  const box = (title: string) => page.locator(".react-flow__node", { hasText: `${title} ${tag}` });
+  await page.waitForTimeout(500);  // the view settles
+  await box("Booking").locator('.react-flow__handle.source[data-handleid="patient"]').dragTo(
+    box("Patient").locator('.react-flow__handle.target[data-handleid="id"]'));
+  const booking = page.getByRole("region", { name: /^Entity ENT-/ });
+  await expect(booking.getByLabel("Attribute 2 type")).toHaveValue("uuid");
+  await expect(booking.getByLabel("Attribute 2 key")).toHaveValue("fk");
+  await booking.getByRole("button", { name: "Save as version 2" }).click();
+  await expect(status).toContainText("saved as version 2", { timeout: 30_000 });
+
+  // 3. The export says what stands in its way; fixed, it writes the SQL.
+  await page.getByRole("button", { name: "PostgreSQL schema" }).click();
+  const schema = page.getByRole("region", { name: "PostgreSQL schema" });
+  await expect(schema.getByRole("alert")).toContainText("'fee' has the type 'a fair price'", { timeout: 30_000 });
+  await box("Booking").click();
+  await booking.getByLabel("Attribute 4 type").fill("decimal(8,2)");
+  await booking.getByLabel("Indexes").fill("unique patient, starts at");
+  await page.screenshot({ path: info.outputPath("erd.png"), fullPage: true });
+  await booking.getByRole("button", { name: "Save as version 3" }).click();
+  await expect(status).toContainText("saved as version 3", { timeout: 30_000 });
+  await page.reload();
+  await expect(page.locator(".react-flow__edge")).toHaveCount(1, { timeout: 60_000 });
+  await page.getByRole("button", { name: "PostgreSQL schema" }).click();
+  await expect(schema).toContainText("CREATE TABLE", { timeout: 30_000 });
+  await page.screenshot({ path: info.outputPath("sql.png"), fullPage: true });
+  const file = page.waitForEvent("download");
+  await schema.getByRole("button", { name: "Download schema.sql" }).click();
+  const sql = await readFile((await (await file).path())!, "utf8");
+
+  // 4. PostgreSQL runs the downloaded file, in a schema of its own that is rolled back.
+  const db = new Client({ connectionString: process.env.E2E_DATABASE_URL });
+  await db.connect();
+  try {
+    await db.query("begin");
+    await db.query(`create schema erd_${tag}`);
+    await db.query(`set local search_path to erd_${tag}`);
+    await db.query(sql);
+    const keys = await db.query("select contype from pg_constraint where connamespace = $1::regnamespace and contype in ('p', 'f') order by 1", [`erd_${tag}`]);
+    expect(keys.rows.map((x) => x.contype)).toEqual(["f", "p", "p"]);
+  } finally {
+    await db.query("rollback");
+    await db.end();
+  }
+
+  // 5. The entities are reviewed as one package, and a developer then reads the approved model.
+  await page.getByRole("button", { name: "Submit 2 for review" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "submitted with 2 entities" })).toBeVisible({ timeout: 30_000 });
+  const second = await uiSignIn(browser, people.bo.email);
+  await second.goto(`/projects/${project}/architecture-studio?tab=reviews`);
+  const review = second.getByRole("region", { name: /^Package \d+$/ }).filter({ hasText: `Patient ${tag}` });
+  await review.getByRole("button", { name: "Approve" }).click({ timeout: 60_000 });
+  await expect(review).toContainText("Approved", { timeout: 30_000 });
+  const dev = await uiSignIn(browser, people.dev.email);
+  await dev.goto(`/projects/${project}/architecture-studio?tab=database`);
+  await expect(dev.locator(".react-flow__node")).toHaveCount(2, { timeout: 60_000 });
+  await expect(dev.getByRole("button", { name: "New entity" })).toHaveCount(0);
+  await dev.locator(".react-flow__node", { hasText: "Booking" }).click();
+  await expect(dev.getByRole("region", { name: /^Entity ENT-/ })).toContainText("starts at");
   expect(errors).toEqual([]);
 });

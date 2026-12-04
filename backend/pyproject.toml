@@ -19,6 +19,7 @@ dependencies = [
   "websockets>=14,<18",  # the terminal relay (API) and the executor's internal terminal server
   "pypdf==7.1.0",  # project standards: text of uploaded PDF documents (BSD-3)
   "python-docx==1.2.0",  # project standards: text of uploaded Word documents (MIT; brings lxml, BSD-3)
+  "pyflakes==4.1.0",  # generated code: finds undefined names by reading it, never running it (MIT)
 ]
 
 [dependency-groups]

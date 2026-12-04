@@ -496,6 +496,7 @@ def _run_ai(
             agent_key=spec["agent"],
             profile_key=spec.get("profile"), context=context, sink=lead_sink, config=config,
             accept=_record_acceptance(spec),
+            writes_code=bool(spec.get("sandbox") and not spec.get("sandbox_source")),
         )
     rules = rule_service.resolve(db, config, project_id=execution.project_id, profile=spec.get("profile"),
                                  stage=stage_key, agent=None)
@@ -785,6 +786,28 @@ def _stage_and_spec(
     return execution, stage, stage_spec(version, stage_key), db.get(Project, execution.project_id)
 
 
+def _open_requests(db: Session, stage: StageExecution) -> list[ChangeRequest]:
+    return list(db.execute(
+        select(ChangeRequest).where(ChangeRequest.stage_execution_id == stage.id, ChangeRequest.status == "open")
+        .order_by(ChangeRequest.created_at)).scalars())
+
+
+def _rework_context(db: Session, execution: WorkflowExecution, project: Project, spec: dict[str, Any],
+                    stage: StageExecution, settings: Settings, requests: list[ChangeRequest]) -> WorkContext:
+    """A rework also gets its previous version, so it keeps what was right. That shares the size budget with the
+    earlier work and comes first."""
+    budget = settings.context_budget_chars
+    instructions = tuple(cr.comment for cr in requests)
+    feedback = (*instructions, *sensors.blocking_feedback(db, stage, spec))
+    current = artifacts.current_version(db, stage.id)
+    previous = _compact(current[1].content_json) if current else ""
+    if len(previous) > budget * 3 // 4:
+        previous = previous[:budget * 3 // 4] + "…(cut)"
+    return replace(_work_context(db, execution, project, spec, stage.rework_count + 1, feedback,
+                                 budget - len(previous)), previous=previous, instructions=instructions,
+                   previous_files=tuple(sandbox_client.project_files(current[1].content_json)) if current else ())
+
+
 def run_deterministic_stage(db: Session, *, execution_id: uuid.UUID, stage_key: str,
                             settings: Settings | None = None, transport: Any = None) -> StageExecution:
     """First run of a stage: claim it (READY -> RUNNING, committed), do the work, validate, stop at the gate.
@@ -810,7 +833,11 @@ def run_deterministic_stage(db: Session, *, execution_id: uuid.UUID, stage_key: 
                                    to_status=StageStatus.RUNNING, actor=ActorType.SYSTEM, commit=False)
         running.run_job_id = jobs.current_job_id()
         hooks.run_hooks(db, scope, "stage.started")
-        context = _work_context(db, execution, project, spec, 1)
+        # A rework that failed (a provider outage) starts again from here: what it had to change still counts.
+        open_requests = _open_requests(db, stage)
+        request_ids = tuple(cr.id for cr in open_requests)
+        context = (_rework_context(db, execution, project, spec, stage, settings or get_settings(), open_requests)
+                   if open_requests else _work_context(db, execution, project, spec, 1))
         running_version = running.version
         db.commit()
     except Exception:
@@ -820,7 +847,8 @@ def run_deterministic_stage(db: Session, *, execution_id: uuid.UUID, stage_key: 
         activity.note("stage", f"Started {spec['name']}")
         return _settle(db, lambda: _finish_run(
             db, execution_id=execution_id, stage_key=stage_key, spec=spec, context=context,
-            settings=settings or get_settings(), transport=transport, running_version=running_version))
+            settings=settings or get_settings(), transport=transport, running_version=running_version,
+            open_request_ids=request_ids))
 
 
 def _settle(db: Session, work: Any) -> StageExecution:
@@ -844,14 +872,7 @@ def run_rework(db: Session, *, execution_id: uuid.UUID, stage_key: str,
         if stage.rework_count >= MAX_REWORK_LOOPS:
             raise AppError(409, "rework_limit_reached", f"Rework is limited to {MAX_REWORK_LOOPS} loops")
         _not_escalated(db, stage)
-        open_requests = list(
-            db.execute(
-                select(ChangeRequest)
-                .where(ChangeRequest.stage_execution_id == stage.id, ChangeRequest.status == "open")
-                .order_by(ChangeRequest.created_at)
-            ).scalars()
-        )
-        sensor_feedback = sensors.blocking_feedback(db, stage, spec)
+        open_requests = _open_requests(db, stage)
         scope = hook_scope(db, execution, stage_key)
         failures, records = hooks.run_hooks(db, scope, "stage.started", "pre")
         if failures:
@@ -861,8 +882,7 @@ def run_rework(db: Session, *, execution_id: uuid.UUID, stage_key: str,
         running.run_job_id = jobs.current_job_id()
         hooks.run_hooks(db, scope, "stage.started")
         stage.rework_count += 1
-        context = _work_context(db, execution, project, spec, stage.rework_count + 1,
-                                (*(cr.comment for cr in open_requests), *sensor_feedback))
+        context = _rework_context(db, execution, project, spec, stage, settings or get_settings(), open_requests)
         request_ids = tuple(cr.id for cr in open_requests)
         running_version = running.version
         revision = stage.rework_count + 1

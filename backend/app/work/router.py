@@ -9,7 +9,7 @@ from app.collab import service as collab
 from app.core.errors import AppError
 from app.jobs.api import queue
 from app.portal.lifecycle import STAGES, TEAM, lead_key
-from app.work import kinds
+from app.work import data_model, kinds
 from app.work import service as work
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/work", tags=["work"])
@@ -203,6 +203,12 @@ def resolve(project_id: uuid.UUID, comment_id: uuid.UUID, caller: CsrfCaller, db
 @router.get("/traceability")
 def traceability(project_id: uuid.UUID, caller: CurrentCaller, db: DbSession) -> dict:
     return work.traceability(db, caller.user, project_id)
+
+
+@router.get("/database/ddl")
+def database_ddl(project_id: uuid.UUID, caller: CurrentCaller, db: DbSession) -> dict:
+    """PostgreSQL DDL from the data entities, or what stands in its way (Phase 4b)."""
+    return data_model.export(db, caller.user, project_id)
 
 
 @router.get("/{department}/packages")

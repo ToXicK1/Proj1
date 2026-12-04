@@ -18,6 +18,7 @@ from app.activity import service as activity
 from app.artifacts.models import ArtifactVersion
 from app.core.errors import AppError
 from app.projects.models import Project
+from app.work import data_model
 from app.work import service as work
 from app.work.kinds import KINDS, InvalidBody, validate
 from app.work.models import WorkItem, WorkItemVersion, WorkPackage
@@ -32,6 +33,8 @@ def _normal(field: Any, value: Any) -> Any:
         return match if match is not None else value
     if field.type == "list" and isinstance(value, str):
         return [line.strip("-• ").strip() for line in value.splitlines() if line.strip()]
+    if field.type == "attributes":
+        return data_model.normalise(value)
     return value
 
 

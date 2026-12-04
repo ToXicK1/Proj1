@@ -28,11 +28,14 @@ export const ROLE_SPACES: Record<string, RoleSpace> = {
     "The AI's drafts, requirements, user stories, BRD and SRS, the assistant and work to review"), tools: [] },
   solution_architect: { overview: overview("solution_architect", "Architecture overview",
     "The AI's drafts, architecture records, decisions, APIs and data models"), tools: [
-    { name: "Architecture Studio", what: "C4 diagrams with versions, linked to the components, and their review",
+    { name: "Architecture Studio", what: "C4 diagrams, the database designer with its SQL, components and their review",
       to: (p) => `/projects/${encodeURIComponent(p)}/architecture-studio` },
   ] },
   ui_ux_designer: { overview: overview("ui_ux_designer", "Design overview",
-    "The AI's drafts, screens, flows and design records"), tools: [] },
+    "The AI's drafts, screens, flows and design records"), tools: [
+    { name: "Design Studio", what: "Screen wireframes on desktop and phone, flows, journeys, personas and their review",
+      to: (p) => `/projects/${encodeURIComponent(p)}/design-studio` },
+  ] },
   qa_security: {
     overview: overview("qa_security", "QA overview", "The AI's drafts, test cases, defects and security checks"),
     tools: [
